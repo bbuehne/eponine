@@ -123,6 +123,28 @@ def test_a_question_is_dismissed_and_can_be_answered_after_all(page: Any, live: 
     assert (given['action'], given['body']['choices']) == ('change', ['Tabs'])
 
 
+def test_an_answer_held_for_a_session_with_nothing_else_listed_is_shown(page: Any, live: Live) -> None:  # noqa: F811
+    target = connect(live)
+    send(live, target, question())
+    # Another project, so that there are names to put in order.
+    send(live, connect(live, session='s2', cwd='/other', root='/other', name='other'), question('q9', 'Which name?'))
+    sign_in(page, live)
+    page.locator('.item-row', has_text='Tabs or spaces?').click()
+    # The question goes, and the session with it, while a page still shows it: its answer is held.
+    page.route('**/v1/events*', lambda route: route.abort())
+    with httpx2.Client(base_url=live.url, headers=live.as_session()) as http:
+        body = {'action': 'answer', 'itemRevision': 1, 'client': 'docket page', 'choices': ['Tabs']}
+        send(live, target)
+        http.post(f'/v1/targets/{target}/end').raise_for_status()
+    assert page.evaluate('''([url, body]) => fetch(url, { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(answer => answer.status)''',
+                         [f'/v1/targets/{target}/items/q1/responses', body]) == 200
+    page.reload()
+    expect(page.locator('.item-row', has_text='no longer queued')).to_be_visible()
+    expect(page.locator('#signin')).to_be_hidden()
+    expect(page.locator('.project-chip', has_text='shop')).to_be_visible()
+
+
 def test_a_session_that_takes_neither_offers_neither(page: Any, live: Live) -> None:  # noqa: F811
     target = connect(live, actions=[])
     send(live, target, question('q2', 'Which name?'), decided=(decision(),))

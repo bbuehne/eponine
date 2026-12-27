@@ -98,7 +98,7 @@ def test_more_files_have_a_page_of_their_own_that_keeps_what_is_not_sent(both: B
     expect(page.get_by_label('Comment on Map')).to_have_value('Labels too small')
     page.route('**/v1/targets*', lambda route: route.abort())
     page.reload()
-    page.get_by_text('Could not reach the server').wait_for()
+    page.get_by_text('Could not open this page').wait_for()
     page.unroute('**/v1/targets*')
     page.reload()
     expect(page.get_by_text('1 yes, 1 no, 2 without a vote, 1 comment.')).to_be_visible()

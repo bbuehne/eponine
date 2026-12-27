@@ -74,7 +74,7 @@ async function signIn(key) {
     await page.load();
   } catch (error) {
     if (error instanceof Refused && error.status === 403) signOut(page.cannotLoad);
-    else if (session.key) signOut(`Could not reach the server: ${error.message}`);
+    else if (session.key) signOut(`Could not open this page: ${error.message}`);
     return;
   }
   try {
@@ -93,7 +93,7 @@ async function withCookie() {
   try {
     await page.load();
   } catch (error) {
-    if (session.signedIn) signOut(`Could not reach the server: ${error.message}`);
+    if (session.signedIn) signOut(`Could not open this page: ${error.message}`);
     return;
   }
   $('forget').textContent = 'Sign out';

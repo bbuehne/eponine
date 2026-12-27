@@ -29,6 +29,11 @@ Upgrading changes the database twice (to change 7), having first copied it.
 - What people said to a stakeholder question and the files they sent are
   ticked, and passed on together with one button.
 
+### Fixed
+
+- The page showed its sign-in, with an error, while an answer was held for
+  review whose session had nothing else listed.
+
 ## 0.6.0 (2026-12-25)
 
 Upgrading changes the database once (to change 5), having first copied it. It

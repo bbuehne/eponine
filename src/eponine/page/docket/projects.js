@@ -6,7 +6,8 @@ export function projectOf(target) {
   const root = asText(target.project || target.repoRoot || target.root);
   const name = root.split(/[\\/]+/).filter(Boolean).pop() || asText(target.name) || 'Unnamed';
   const owner = target.owner ? asText(target.owner) : null;
-  return { key: `${asText(target.machine)}\u0001${root}`, root, name, machine: asText(target.machine), owner,
+  // The label is what it is called when it stands alone; groupByProject tells apart those that share a name.
+  return { key: `${asText(target.machine)}\u0001${root}`, root, name, label: owner ? `${name} (${owner})` : name, machine: asText(target.machine), owner,
     access: asText(target.access || 'owner'), muted: target.muted === true };
 }
 
@@ -24,8 +25,7 @@ export function groupByProject(targets) {
   const names = new Map();
   for (const project of projects) names.set(project.name, (names.get(project.name) || 0) + 1);
   for (const project of projects) {
-    project.label = project.owner ? `${project.name} (${project.owner})`
-      : names.get(project.name) > 1 && project.machine ? `${project.name} (${project.machine})` : project.name;
+    if (!project.owner && names.get(project.name) > 1 && project.machine) project.label = `${project.name} (${project.machine})`;
     project.sessions.sort((a, b) => (a.endedAt ? 1 : 0) - (b.endedAt ? 1 : 0) || (b.lastSeen ?? 0) - (a.lastSeen ?? 0));
   }
   return projects.sort((a, b) => a.label.localeCompare(b.label));
