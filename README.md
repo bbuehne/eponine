@@ -278,7 +278,8 @@ with the team. Teams are listed, and managed by their admins, on
 **Sharing.** A project's owner (pick the project, then **Sharing**)
 shares it with a person or a team: to see, or to see and answer, and
 optionally with answers going straight through instead of waiting for the
-owner's OK. A shared project shows the owner's name in place of their machine
+owner's OK. One share can cover all the owner's projects, with those that
+start later. A shared project shows the owner's name in place of their machine
 and the project's name in place of its folders.
 
 `/docket/connect` signs a machine in by device code: the machine (such as
@@ -378,7 +379,7 @@ takes a key: `Authorization: Bearer <key>`, or the docket page's cookie.
 | Target | `POST /v1/targets/{id}/passed-on/seen` | The session has these words passed on (`ids`), as with decisions. |
 | Client | `GET`, `PUT /v1/targets/{id}/stakeholder-settings` | The owner's standing approval for the project (`approveEach`), whether a new page made by a tool waits for them all the same (`showNewPages`), its Discord channel webhook (`discordWebhook`, empty to remove; never sent back, only whether one is set), and its stakeholders, with those a notice can't mention. Needs `see` and `answer`. |
 | Client | `PUT /v1/targets/{id}/mute` | Mute (`muted: true`) or unmute notifications from the project a shared target belongs to, every session of it. A shared target says `muted`. Needs `see`. |
-| Client | `GET /v1/shares`, `POST /v1/shares`, `POST /v1/shares/{id}/remove` | Shares made and shares received; share a project (by machine and root) with a person or a team, to see or to answer, optionally straight through; remove one, or leave one made to you. Needs `see` and `answer`. |
+| Client | `GET /v1/shares`, `POST /v1/shares`, `POST /v1/shares/{id}/remove` | Shares made and shares received; share a project (by machine and root), or all of them (`everything`), with a person or a team, to see or to answer, optionally straight through; remove one, or leave one made to you. Needs `see` and `answer`. |
 | Client | `GET /v1/teams`, `PUT /v1/teams/{id}/members`, `POST /v1/teams/{id}/members/remove`, `PUT /v1/teams/{id}/retention` | The person's teams; an admin adds, removes and promotes members and sets the default retention; anyone may leave. Needs `see` and `answer`. |
 | Browser | `GET /v1/signin/methods` | Which sign-ins this server offers: password, Cloudflare Access, an OpenID Connect provider by name. |
 | Browser | `GET /v1/signin/oidc` | Off to the provider to sign in; it comes back to `/v1/signin/oidc/callback`, then the docket. |

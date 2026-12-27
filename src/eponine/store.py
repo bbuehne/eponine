@@ -428,23 +428,27 @@ class Store:
 
     # -- sharing: a person's project, seen (and perhaps answered) by others -------
     #
-    # A share names one of its owner's projects, on its machine, and a person
-    # or a team. It lets them see the project's sessions and, with can_answer,
+    # A share names one of its owner's projects, on its machine, or all of them
+    # (`everything`: those that start later too), and a person or a team. It lets them see the project's sessions and, with can_answer,
     # answer them; with straight_through those answers reach the session
     # without waiting for the owner's OK. A session's own calls (its queue, its
     # answers, its end) stay its owner's.
 
     def add_share(self, owner_id: int, machine: str, root: str, *, person_id: int | None = None,
                   team_id: int | None = None, can_answer: bool = False, straight_through: bool = False,
-                  stakeholder: bool = False, can_upload: bool = False) -> int:
+                  stakeholder: bool = False, can_upload: bool = False, everything: bool = False) -> int:
         """A share of a project's sessions; or, with `stakeholder`, of its
-        stakeholder questions alone, granting nothing over its sessions."""
+        stakeholder questions alone, granting nothing over its sessions; or,
+        with `everything`, of every project's sessions, whatever the root."""
+        if everything:
+            machine = root = ''
         if stakeholder:
             can_answer = straight_through = False
         # Shared again with the same person or team: the share changes to what
         # is asked now. (Being a stakeholder is another share of its own.)
         for known in self._all('SELECT * FROM shares WHERE owner_id = ? AND machine = ? AND person_id IS ? AND team_id IS ?'
-                               ' AND stakeholder = ?', (owner_id, machine, person_id, team_id, int(stakeholder))):
+                               ' AND stakeholder = ? AND everything = ?',
+                               (owner_id, machine, person_id, team_id, int(stakeholder), int(everything))):
             if same_project(known['root'], root):
                 if not self._run('UPDATE shares SET can_answer = ?, straight_through = ?, can_upload = ? WHERE id = ?',
                                  (int(can_answer), int(can_answer and straight_through), int(can_upload),
@@ -457,14 +461,15 @@ class Store:
                 return int(known['id'])
         cursor = self._run(
             'INSERT INTO shares (owner_id, machine, root, person_id, team_id, can_answer, straight_through, created_at,'
-            ' stakeholder, can_upload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            ' stakeholder, can_upload, everything) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             (owner_id, machine, root, person_id, team_id, int(can_answer), int(can_answer and straight_through),
-             self.now(), int(stakeholder), int(can_upload)))
+             self.now(), int(stakeholder), int(can_upload), int(everything)))
         share_id = int(cursor.lastrowid or 0)
         self.audit('share.add', person_id=owner_id, detail={'share': share_id, 'machine': machine, 'root': root,
                                                             'person': person_id, 'team': team_id,
                                                             'answer': can_answer, 'through': straight_through,
-                                                            'stakeholder': stakeholder, 'upload': can_upload})
+                                                            'stakeholder': stakeholder, 'upload': can_upload,
+                                                            'everything': everything})
         return share_id
 
     def people_of_share(self, share: sqlite3.Row) -> list[int]:
@@ -507,9 +512,10 @@ class Store:
         root = project_of(target)
         found = None
         for share in self.shares_reaching(person_id):
-            if share['owner_id'] != target['person_id'] or share['machine'] != target['machine']:
+            if share['owner_id'] != target['person_id']:
                 continue
-            if not same_project(share['root'], root):
+            if not share['everything'] and (share['machine'] != target['machine']
+                                            or not same_project(share['root'], root)):
                 continue
             found = found or {'role': 'shared', 'answer': False, 'through': False, 'owner': share['owner_name'],
                               'muted': self.is_muted(person_id, target)}
@@ -579,9 +585,9 @@ class Store:
     def audience_of(self, target: sqlite3.Row) -> list[int]:
         """Everyone who may see a target: its owner, and whoever a share reaches."""
         people = {target['person_id']}
-        for share in self._all('SELECT * FROM shares WHERE owner_id = ? AND machine = ? AND stakeholder = 0',
-                               (target['person_id'], target['machine'])):
-            if not same_project(share['root'], project_of(target)):
+        for share in self._all('SELECT * FROM shares WHERE owner_id = ? AND (everything = 1 OR machine = ?)'
+                               ' AND stakeholder = 0', (target['person_id'], target['machine'])):
+            if not share['everything'] and not same_project(share['root'], project_of(target)):
                 continue
             if share['person_id'] is not None:
                 people.add(share['person_id'])

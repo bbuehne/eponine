@@ -354,10 +354,12 @@ class ShareIn(Strict):
     """Share one of your projects (as its sessions report it: the machine and
     the project's root) with a person, by name, or a team you're in. Seeing
     is always granted; answering only with `canAnswer`, and those answers
-    wait for your OK unless `straightThrough`."""
+    wait for your OK unless `straightThrough`. With `everything`, all your
+    projects, those that start later too: then name no machine or root."""
 
-    machine: Annotated[str, _line(200)]
-    root: Annotated[str, _line(1024, min_length=1)]
+    machine: Annotated[str, _line(200)] | None = None
+    root: Annotated[str, _line(1024, min_length=1)] | None = None
+    everything: bool = False
     person: Annotated[str, _line(200, min_length=1)] | None = None
     team: int | None = None
     canAnswer: bool = False
@@ -1077,6 +1079,9 @@ class Share(Strict):
     stakeholder: bool = False
     #: Whether this person may send files in under a question that asks for some.
     canUpload: bool = False
+    #: A share of all its owner's projects, those that start later too. Its
+    #: `project` is then empty, and its `root` and `machine` are null.
+    everything: bool = False
 
 
 class Shares(Strict):

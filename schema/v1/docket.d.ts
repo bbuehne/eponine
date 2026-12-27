@@ -5,7 +5,7 @@
 export declare const API: 1
 /** The fingerprint of these formats. The server reports its own at GET /v1/health: when the two differ,
  *  this copy is behind (or ahead of) the server, and should be copied again. */
-export declare const FORMATS: "ea8fc7802208fc71"
+export declare const FORMATS: "7c4b1d729b8f306d"
 
 /**
  * A native app's device token from Apple, as hex; `environment` is
@@ -862,26 +862,29 @@ export interface Share {
   createdAt: number
   stakeholder?: boolean
   canUpload?: boolean
+  everything?: boolean
 }
 
 /**
  * Share one of your projects (as its sessions report it: the machine and
  * the project's root) with a person, by name, or a team you're in. Seeing
  * is always granted; answering only with `canAnswer`, and those answers
- * wait for your OK unless `straightThrough`.
+ * wait for your OK unless `straightThrough`. With `everything`, all your
+ * projects, those that start later too: then name no machine or root.
  */
 export interface ShareIn {
   /**
    * @maxLength 200
    * @pattern ^[^\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]*$
    */
-  machine: string
+  machine?: string | null
   /**
    * @minLength 1
    * @maxLength 1024
    * @pattern ^[^\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]*$
    */
-  root: string
+  root?: string | null
+  everything?: boolean
   /**
    * @minLength 1
    * @maxLength 200

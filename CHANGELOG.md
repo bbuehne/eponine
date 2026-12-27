@@ -8,7 +8,7 @@ version running, and `formats`, which changes whenever a message does.
 
 ## Unreleased
 
-Upgrading changes the database once (to change 6), having first copied it.
+Upgrading changes the database twice (to change 7), having first copied it.
 
 ### Added
 
@@ -17,6 +17,9 @@ Upgrading changes the database once (to change 6), having first copied it.
   shared with can change their own answers; each change waits for the owner's
   OK. For tools: `actions` and `decided`, and the new responses `change` and
   `decline`.
+- One share can cover all of a person's projects, and any that start later:
+  "All my projects, and any I start later" on a project's sharing page, or
+  `everything` in `POST /v1/shares`.
 - A tool can give its session an id of its own (`origin`), which devices then
   sign with each answer to it.
 - `GET /v1/health` lists what else the server takes, as `takes`.

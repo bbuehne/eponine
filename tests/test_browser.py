@@ -370,6 +370,37 @@ def test_sharing_a_project_from_its_page(page, live: Live) -> None:
     assert live.store.is_muted(2, target)
 
 
+def test_sharing_all_projects_from_one_projects_page(page, live: Live) -> None:
+    live.store.set_password(live.store.add_person('dana'), PASSWORD + ' 2')
+    queue(live, question('q1', 'Tabs or spaces?'))
+    sign_in(page, live)
+    page.locator('.project-chip').first.click()
+    page.locator('#about-project').get_by_role('button').click()
+    page.get_by_label('Person').fill('dana')
+    page.get_by_label('Can answer').check()
+    page.get_by_label('Answers go straight to Claude').check()
+    page.get_by_label('All my projects, and any I start later').check()
+    page.get_by_role('button', name='Share', exact=True).click()
+    page.get_by_text('all your projects: answers, straight through').wait_for()
+    [made] = live.store.shares_given(1)
+    assert made['everything'] == 1 and made['straight_through'] == 1 and made['root'] == ''
+
+    page.context.clear_cookies()
+    page.goto(live.url + '/docket')
+    page.get_by_label('Name', exact=True).fill('dana')
+    page.get_by_label('Password', exact=True).fill(PASSWORD + ' 2')
+    page.get_by_role('button', name='Sign in').click()
+    page.locator('.item-row', has_text='Tabs or spaces?').click()
+    option(page, 'Spaces').click()
+    note(page, 'You: Spaces').wait_for()
+    page.locator('.project-chip').first.click()
+    page.locator('#about-project').get_by_role('button').click()
+    page.on('dialog', lambda dialog: dialog.accept())
+    page.get_by_role('button', name='Leave everything barry shares with me').click()
+    page.locator('.item-row').wait_for(state='detached')
+    assert live.store.shares_given(1) == []
+
+
 def test_a_shared_project_comes_and_goes_on_an_open_page(page, live: Live) -> None:
     dana = live.store.add_person('dana')
     live.store.set_password(dana, PASSWORD)

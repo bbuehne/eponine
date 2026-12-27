@@ -1,4 +1,4 @@
-"""Sharing a project with a person or a team."""
+"""Sharing a project, or all of them, with a person or a team."""
 
 # No `from __future__ import annotations` here: FastAPI reads these functions'
 # parameter types at run time, and several name things local to `add`.
@@ -18,13 +18,14 @@ def add(app: FastAPI, server: Server) -> None:
 
     def share_view(row: Any, given: bool) -> dict[str, Any]:
         owner = store.person(row['owner_id'])
+        one = given and not row['everything']
         return {'id': row['id'], 'owner': owner['name'] if owner else '',
-                'project': server.project_name_of(row['root']),
-                'root': row['root'] if given else None, 'machine': row['machine'] if given else None,
+                'project': '' if row['everything'] else server.project_name_of(row['root']),
+                'root': row['root'] if one else None, 'machine': row['machine'] if one else None,
                 'person': row['person_name'] if given else None, 'team': row['team_name'] if given else None,
                 'canAnswer': bool(row['can_answer']), 'straightThrough': bool(row['straight_through']),
                 'createdAt': row['created_at'], 'stakeholder': bool(row['stakeholder']),
-                'canUpload': bool(row['can_upload'])}
+                'canUpload': bool(row['can_upload']), 'everything': bool(row['everything'])}
 
     def received_view(row: Any, person_id: int) -> dict[str, Any]:
         view = share_view(row, given=False)
@@ -60,10 +61,21 @@ def add(app: FastAPI, server: Server) -> None:
             raise HTTPException(400, 'a stakeholder share is for stakeholder questions only: it answers nothing else')
         if body.canUpload and not (body.stakeholder and body.person is not None):
             raise HTTPException(400, 'only a stakeholder can be let send files in, and only one person at a time')
-        mine = [t for t in store.targets_of(key.person_id)
-                if t['machine'] == body.machine and same_project(project_of(t), body.root)]
-        if not mine:
-            raise HTTPException(404, 'no project of yours with that root on that machine')
+        machine = root = ''
+        if body.everything:
+            if body.machine is not None or body.root is not None:
+                raise HTTPException(400, 'share one project, by machine and root, or everything: not both')
+            if body.stakeholder:
+                raise HTTPException(400, 'stakeholder questions are shared project by project')
+        elif body.machine is None or body.root is None:
+            raise HTTPException(400, 'name the project to share, by machine and root, or share everything')
+        else:
+            machine, named = body.machine, body.root
+            mine = [t for t in store.targets_of(key.person_id)
+                    if t['machine'] == machine and same_project(project_of(t), named)]
+            if not mine:
+                raise HTTPException(404, 'no project of yours with that root on that machine')
+            root = project_of(mine[0])
         person_id = team_id = None
         if body.person is not None:
             person = store.person_by_name(body.person)
@@ -76,9 +88,10 @@ def add(app: FastAPI, server: Server) -> None:
             if store.team(body.team) is None or store.membership(body.team, key.person_id) is None:  # type: ignore[arg-type]
                 raise HTTPException(404, 'no such team of yours')
             team_id = body.team
-        share_id = store.add_share(key.person_id, body.machine, project_of(mine[0]), person_id=person_id,
+        share_id = store.add_share(key.person_id, machine, root, person_id=person_id,
                                    team_id=team_id, can_answer=body.canAnswer, straight_through=body.straightThrough,
-                                   stakeholder=body.stakeholder, can_upload=body.canUpload)
+                                   stakeholder=body.stakeholder, can_upload=body.canUpload,
+                                   everything=body.everything)
         if not body.stakeholder:
             server.wake_sessions_of(key.person_id)  # Whose devices may answer may have changed.
         row = next((one for one in store.shares_given(key.person_id) if one['id'] == share_id), None)

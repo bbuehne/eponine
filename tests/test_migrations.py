@@ -23,8 +23,14 @@ def first_database(path: Path) -> Path:
     return path
 
 
+def before_everything(db: sqlite3.Connection) -> None:
+    """Takes back change 7, to stand for a database from before it."""
+    db.execute('ALTER TABLE shares DROP COLUMN everything')
+
+
 def before_decided(db: sqlite3.Connection) -> None:
-    """Takes back change 6, to stand for a database from before it."""
+    """Takes back changes 7 and 6, to stand for a database from before them."""
+    before_everything(db)
     db.execute('DROP TABLE decided')
     for column in ('actions', 'origin'):
         db.execute(f'ALTER TABLE targets DROP COLUMN {column}')

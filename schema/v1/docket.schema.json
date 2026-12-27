@@ -4,7 +4,7 @@
   "title": "Eponine messages, api 1",
   "description": "Every message Eponine takes and sends. Made from the server's own models by `python -m eponine.schema`: edit the models, not this file. A few rules are not here, as JSON Schema cannot say them: a tool's `content` and `meta` may nest at most 8 levels, the object itself being level 0 and any value inside it one level down; a number must be one JSON can carry; an id is listed once; and a date is a real one.",
   "x-api": 1,
-  "x-formats": "ea8fc7802208fc71",
+  "x-formats": "7c4b1d729b8f306d",
   "x-endpoints": [
     {
       "method": "POST",
@@ -3234,6 +3234,11 @@
           "default": false,
           "title": "Canupload",
           "type": "boolean"
+        },
+        "everything": {
+          "default": false,
+          "title": "Everything",
+          "type": "boolean"
         }
       },
       "required": [
@@ -3253,21 +3258,42 @@
     },
     "ShareIn": {
       "additionalProperties": false,
-      "description": "Share one of your projects (as its sessions report it: the machine and\nthe project's root) with a person, by name, or a team you're in. Seeing\nis always granted; answering only with `canAnswer`, and those answers\nwait for your OK unless `straightThrough`.",
+      "description": "Share one of your projects (as its sessions report it: the machine and\nthe project's root) with a person, by name, or a team you're in. Seeing\nis always granted; answering only with `canAnswer`, and those answers\nwait for your OK unless `straightThrough`. With `everything`, all your\nprojects, those that start later too: then name no machine or root.",
       "properties": {
         "machine": {
-          "maxLength": 200,
-          "minLength": 0,
-          "pattern": "^[^\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
-          "title": "Machine",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 0,
+              "pattern": "^[^\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Machine"
         },
         "root": {
-          "maxLength": 1024,
-          "minLength": 1,
-          "pattern": "^[^\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
-          "title": "Root",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Root"
+        },
+        "everything": {
+          "default": false,
+          "title": "Everything",
+          "type": "boolean"
         },
         "person": {
           "anyOf": [
@@ -3317,10 +3343,6 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "machine",
-        "root"
-      ],
       "title": "ShareIn",
       "type": "object"
     },

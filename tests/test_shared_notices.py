@@ -69,6 +69,51 @@ def test_someone_who_may_answer_is_told_and_someone_who_may_only_see_is_not(setu
     assert danas['body']['items'] == ['q2'] and danas['body']['target'] == target
 
 
+def test_everything_shared_covers_projects_that_start_later_on_any_machine(setup) -> None:
+    world, apple = setup
+    first = connect(world)
+    owner, dana = world.as_('phone'), world.as_('dana')
+    made = world.http.post('/v1/shares', headers=owner, json={
+        'everything': True, 'person': 'dana', 'canAnswer': True, 'straightThrough': True})
+    assert made.status_code == 200, made.text
+    assert made.json()['everything'] is True and made.json()['root'] is None and made.json()['project'] == ''
+    later = world.http.post('/v1/targets', headers=world.as_('session'), json={
+        'tool': 'cc-docket', 'session': 's9', 'name': 'other', 'cwd': '/other', 'root': '/other', 'project': '/other',
+        'machine': 'another-machine'}).json()['target']
+    seen = world.http.get('/v1/targets', headers=dana).json()['targets']
+    assert {one['id'] for one in seen} == {first, later}
+    assert all(one['access'] == 'answer' and 'another-machine' not in str(one) for one in seen), seen
+
+    queue(world, later, question('q1'))
+    assert sorted(told(apple)) == ['barry', 'dana'], 'she is told of a project that started after the share'
+    sent = world.http.post(f'/v1/targets/{later}/items/q1/responses', headers=dana, json={
+        'action': 'answer', 'itemRevision': 1, 'client': 'phone', 'choices': ['Spaces']})
+    assert sent.json()['state'] == 'pending', 'straight through'
+    # A narrower share beside it takes nothing away, and is a share of its own.
+    share(world, person='dana')
+    given = world.http.get('/v1/shares', headers=owner).json()['given']
+    assert [one['everything'] for one in given] == [True, False] or [one['everything'] for one in given] == [False, True]
+    # Shared again, it changes to what is asked now.
+    again = world.http.post('/v1/shares', headers=owner, json={'everything': True, 'person': 'dana'}).json()
+    assert again['id'] == made.json()['id'] and again['canAnswer'] is False
+    world.http.post(f"/v1/shares/{again['id']}/remove", headers=owner)
+    assert {one['id'] for one in world.http.get('/v1/targets', headers=dana).json()['targets']} == {first}
+
+
+def test_everything_is_shared_by_itself_and_never_reaches_another_owners(setup) -> None:
+    world, _ = setup
+    connect(world)
+    owner = world.as_('phone')
+    for wrong in ({'everything': True, 'machine': 'DESKTOP-1', 'root': ROOT}, {'everything': True, 'stakeholder': True},
+                  {'machine': 'DESKTOP-1'}, {}):
+        assert world.http.post('/v1/shares', headers=owner, json={'person': 'dana', **wrong}).status_code == 400, wrong
+    # Dana shares all of hers with barry: he sees nothing new, and she nothing of his.
+    assert world.http.post('/v1/shares', headers=world.as_('dana'),
+                           json={'everything': True, 'person': 'barry'}).status_code == 200
+    assert world.http.get('/v1/targets', headers=world.as_('dana')).json()['targets'] == []
+    assert len(world.http.get('/v1/targets', headers=owner).json()['targets']) == 1
+
+
 def test_a_person_mutes_one_shared_project_for_every_session_of_it(setup) -> None:
     world, apple = setup
     first = connect(world)

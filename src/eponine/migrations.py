@@ -355,6 +355,12 @@ def add_uploads(db: sqlite3.Connection) -> None:
     db.execute('CREATE INDEX uploads_of_question ON uploads (question_id)')
 
 
+def add_share_of_everything(db: sqlite3.Connection) -> None:
+    """A share of all its owner's projects, those that start later too. It
+    names no machine or root, so an older server finds it covers nothing."""
+    db.execute('ALTER TABLE shares ADD COLUMN everything INTEGER NOT NULL DEFAULT 0')
+
+
 def add_decided(db: sqlite3.Connection) -> None:
     """Decisions a session says can still be changed. One it no longer sends
     keeps its row, without its words, so that its revision goes on from there."""
@@ -379,6 +385,7 @@ MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     add_demonstrations,
     add_uploads,
     add_decided,
+    add_share_of_everything,
 )
 
 
