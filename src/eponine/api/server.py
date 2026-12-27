@@ -214,7 +214,8 @@ class Server:
             elif event == 'queue':
                 self.hub.publish(person_id, event, {**data, 'decided': self.decided_for(target, access, person_id)})
             elif event == 'response' and data['action'] == 'change' and access['role'] != 'owner' \
-                    and self.store.response_sender(data['id']) != person_id:
+                    and self.store.response_sender(data['id']) != person_id \
+                    and not any(one['id'] == data['item'] for one in self.decided_for(target, access, person_id)):
                 continue  # A decision is shown only to the owner and whoever made it.
             else:
                 self.hub.publish(person_id, event, data)

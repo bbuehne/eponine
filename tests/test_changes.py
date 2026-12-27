@@ -237,6 +237,17 @@ def test_the_stream_tells_no_one_else_of_the_owners_decisions(world: World) -> N
 # -- how long they are kept --------------------------------------------------------------
 
 
+def test_whoever_answered_is_told_at_once_that_the_owner_changes_it(world: World) -> None:  # noqa: F811
+    target, _ = answered_by_dana(world)
+    hers = overhear(world, 2)
+    given = change(world, target, choices=['Spaces']).json()['id']
+    assert seen(world, 'dana')['decided'][0]['response']['id'] == given
+    assert [one for one in hers if given in one and '"pending"' in one], 'told what her list says'
+    poll(world, target)
+    outcome(world, target, given, False)
+    assert [one for one in hers if given in one and '"rejected"' in one], 'and what became of it'
+
+
 def test_a_decisions_words_go_when_its_session_ends(world: World) -> None:  # noqa: F811
     target = connect(world)
     send(world, target, decided=(decision(choice='PRIVATE-WORDS'),))

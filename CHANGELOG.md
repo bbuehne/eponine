@@ -39,6 +39,8 @@ Upgrading changes the database twice (to change 7), having first copied it.
 - Signing in through an OpenID Connect provider from `/docket/connect` or
   `/docket/keys` comes back there, and keeps the code being approved. From a
   link to a project, a vote or an item, it comes back to that.
+- Someone whose answer the owner changes is told at once, as their list
+  already said once it was read again.
 - After approving a code, the page says to go back to the app or program that
   showed it.
 
