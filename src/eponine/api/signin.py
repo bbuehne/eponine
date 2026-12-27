@@ -42,8 +42,29 @@ SIGN_IN_FAILURES_PER_NAME = 100
 SIGN_IN_WINDOW = 15 * 60
 
 
+# What a link into the docket names: a vote's page, and an item or a stakeholder question.
+# The page reads them by the same rules (page/docket/votes.js and links.js).
+VOTE_LINKED = re.compile(r'[\w-]{1,200}/[\w:.-]{1,200}', re.ASCII)
+ABOUT_LINKED = re.compile(r's\d{1,20}|i/[\w-]{1,200}/[\w:.-]{1,200}', re.ASCII)
+
+
+def landing_of(to: str, code: str, project: str, vote: str, about: str) -> str:
+    """The page here that a sign-in comes back to: always one of this server's
+    own, with only what that page can be asked for."""
+    if to in LANDINGS:
+        asked = {'code': code} if to == 'connect' and CODE_TYPED.fullmatch(code) else {}
+        about = ''
+    else:
+        asked = {'project': project} if 0 < len(project) <= 2000 else {}
+        asked |= {'vote': vote} if VOTE_LINKED.fullmatch(vote) else {}
+        about = f'#{about}' if ABOUT_LINKED.fullmatch(about) else ''
+    query = f'?{urllib.parse.urlencode(asked)}' if asked else ''
+    return LANDINGS.get(to, '/docket') + query + about
+
+
 def not_signed_in(where: str, why: str) -> RedirectResponse:
-    return RedirectResponse(f"{where}{'&' if '?' in where else '?'}signin={why}", status_code=303)
+    page, mark, about = where.partition('#')
+    return RedirectResponse(f"{page}{'&' if '?' in page else '?'}signin={why}{mark}{about}", status_code=303)
 
 
 def add(app: FastAPI, server: Server) -> None:
@@ -82,19 +103,18 @@ def add(app: FastAPI, server: Server) -> None:
         return {'password': True, 'access': access is not None, 'oidc': None if oidc is None else oidc.name}
 
     @app.get('/v1/signin/oidc', include_in_schema=False)
-    def sign_in_with_oidc(request: Request, to: str = '', code: str = '',
+    def sign_in_with_oidc(request: Request, to: str = '', code: str = '', project: str = '',
+                          vote: str = '', about: str = '',
                           docket_signin: Annotated[str | None, Cookie()] = None) -> RedirectResponse:
         """Sends the browser to the provider to sign in, with a cookie to know
         it by when it comes back. One it already has serves, so signing in
-        from two tabs works. It comes back to the page `to` names (see
-        LANDINGS), with the code of the machine being let in, if any."""
+        from two tabs works. It comes back to the page `to` names, or
+        the docket, showing what it was asked for there (see landing_of)."""
         knock(request)
         if oidc is None:
             raise HTTPException(404, 'this server does not sign in through an identity provider')
         browser = docket_signin or secrets.token_urlsafe(24)
-        landing = LANDINGS.get(to, '/docket')
-        if to == 'connect' and CODE_TYPED.fullmatch(code):
-            landing += '?' + urllib.parse.urlencode({'code': code})
+        landing = landing_of(to, code, project, vote, about)
         try:
             where = oidc.start(f'{public_base(request)}/v1/signin/oidc/callback', browser, landing)
         except OidcUnavailable:

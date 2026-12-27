@@ -129,6 +129,14 @@ def test_a_state_works_once_and_only_for_a_while(setup) -> None:
     ({'to': 'connect', 'code': 'BCDF-GHJK'}, '/docket/connect?code=BCDF-GHJK'),
     ({'to': 'connect'}, '/docket/connect'),
     ({'to': 'keys', 'code': 'BCDF-GHJK'}, '/docket/keys'),
+    # A link to one project, one vote or one item.
+    ({'project': 'desk|C:/work/a shop&co'}, '/docket?project=desk%7CC%3A%2Fwork%2Fa+shop%26co'),
+    ({'vote': '849797a0/q9'}, '/docket?vote=849797a0%2Fq9'),
+    ({'about': 's12'}, '/docket#s12'),
+    ({'project': 'desk|/shop', 'about': 'i/849797a0/q9'}, '/docket?project=desk%7C%2Fshop#i/849797a0/q9'),
+    ({'vote': '../../v1/me', 'about': 'x\r\nSet-Cookie: a=b'}, '/docket'),
+    ({'project': 'x' * 3000}, '/docket'),
+    ({'to': 'keys', 'about': 's12', 'project': 'desk|/shop'}, '/docket/keys'),
     # Never anywhere else, nor with anything but a code.
     ({'to': 'https://evil.example.com'}, '/docket'),
     ({'to': '//evil.example.com', 'code': 'BCDF-GHJK'}, '/docket'),
@@ -149,6 +157,11 @@ def test_a_sign_in_that_fails_keeps_the_code_too(setup) -> None:
     query = leave_for_provider(http, fake, asked)
     fake.token_claims = {'email': 'stranger@example.com'}
     assert come_back(http, query['state']).headers['location'] == '/docket/connect?code=BCDF-GHJK&signin=unknown-email'
+
+    # The reason goes before the part that names the item, which only the page reads.
+    query = leave_for_provider(http, fake, {'project': 'desk|/shop', 'about': 's12'})
+    assert come_back(http, query['state']).headers['location'] \
+        == '/docket?project=desk%7C%2Fshop&signin=unknown-email#s12'
 
     # Someone else's browser is not told where this one was going.
     query = leave_for_provider(http, fake, asked)

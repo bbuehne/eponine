@@ -253,5 +253,12 @@ startPage({
   closed,
   left: () => { dropVotes(); return sendHeld(); },
   knowsWho: () => { recallVotes(); recallUnsent(); render(); showNotify(); offerFiles(); },
+  // A link to one project, vote or item still leads there after signing in elsewhere.
+  comeBackTo: () => {
+    const asked = new URLSearchParams(location.search);
+    const kept = new URLSearchParams(['project', 'vote'].filter(name => asked.get(name)).map(name => [name, asked.get(name)]));
+    if (location.hash.length > 1) kept.set('about', location.hash.slice(1));
+    return kept.size ? `?${kept}` : '';
+  },
   cannotLoad: 'This key cannot see a docket. Use a client key with the see scope (and answer, to answer).',
 });

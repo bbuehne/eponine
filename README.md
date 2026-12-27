@@ -382,7 +382,7 @@ takes a key: `Authorization: Bearer <key>`, or the docket page's cookie.
 | Client | `GET /v1/shares`, `POST /v1/shares`, `POST /v1/shares/{id}/remove` | Shares made and shares received; share a project (by machine and root), or all of them (`everything`), with a person or a team, to see or to answer, optionally straight through; remove one, or leave one made to you. Needs `see` and `answer`. |
 | Client | `GET /v1/teams`, `PUT /v1/teams/{id}/members`, `POST /v1/teams/{id}/members/remove`, `PUT /v1/teams/{id}/retention` | The person's teams; an admin adds, removes and promotes members and sets the default retention; anyone may leave. Needs `see` and `answer`. |
 | Browser | `GET /v1/signin/methods` | Which sign-ins this server offers: password, Cloudflare Access, an OpenID Connect provider by name. |
-| Browser | `GET /v1/signin/oidc` | Off to the provider to sign in; it comes back to `/v1/signin/oidc/callback`, then the docket, or the page `to` names: `connect` (with its `code`) or `keys`. |
+| Browser | `GET /v1/signin/oidc` | Off to the provider to sign in; it comes back to `/v1/signin/oidc/callback`, then the docket, showing the `project`, `vote` or item (`about`) asked for, or the page `to` names: `connect` (with its `code`) or `keys`. |
 | Browser | `POST /v1/signin/access` | Behind Cloudflare Access: checks its token, then the same as signing in. |
 | Any | `GET /v1/me` | Who the key acts for, its kind, scopes and expiry. |
 | Machine | `POST /v1/device` | Start a device code: `deviceCode` (kept), `userCode` (shown), where to type it. A machine running Claude Code gets a session key; an app asks for `kind: client` with `see`, or `see` and `answer`; or for issue lists alone, with `lists:publish` or `lists:read`. |

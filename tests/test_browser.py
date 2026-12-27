@@ -217,6 +217,11 @@ def test_on_one_phone_the_connect_page_keeps_the_code_and_says_where_to_go(page,
     expect(provider).to_have_attribute('href', '/v1/signin/oidc?to=keys')
     page.goto(f'{live.url}/docket')
     expect(provider).to_have_attribute('href', '/v1/signin/oidc')
+    # A link to one project, vote or item is kept the same way.
+    page.goto(f'{live.url}/docket?project=desk%7C%2Fshop#s12')
+    expect(provider).to_have_attribute('href', '/v1/signin/oidc?project=desk%7C%2Fshop&about=s12')
+    page.goto(f'{live.url}/docket?vote=849797a0%2Fq9')
+    expect(provider).to_have_attribute('href', '/v1/signin/oidc?vote=849797a0%2Fq9')
     # Back from a sign-in that failed: the reason, not only what to do first.
     page.goto(f'{live.url}/docket/connect?code={code}&signin=failed')
     expect(page.get_by_text('That sign-in did not check out.')).to_be_visible()

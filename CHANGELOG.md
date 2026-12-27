@@ -37,7 +37,8 @@ Upgrading changes the database twice (to change 7), having first copied it.
   its new one. A key now has one device token: a new one takes the old one's
   place, and keeps its settings.
 - Signing in through an OpenID Connect provider from `/docket/connect` or
-  `/docket/keys` comes back there, and keeps the code being approved.
+  `/docket/keys` comes back there, and keeps the code being approved. From a
+  link to a project, a vote or an item, it comes back to that.
 - After approving a code, the page says to go back to the app or program that
   showed it.
 
