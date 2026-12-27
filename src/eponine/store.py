@@ -1010,7 +1010,10 @@ class Store:
                         notify_at: str | None = None) -> str:
         """A native app's device token, held for the key it signed in with:
         revoking that key ends its notifications. `notify_at` None keeps what
-        the device had (medium for a new one). Returns its notify_at."""
+        the device had (medium for a new one). An app holds one key and one
+        token, so a new token takes the place of the key's old one, with what
+        was chosen for it and what it was told of. Returns its notify_at."""
+        self._replace_apns_token(key.id, token.lower())
         self._run('INSERT INTO apns_devices (token, person_id, key_id, environment, show_text, created_at, notify_at)'
                   ' VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (token) DO UPDATE SET person_id = excluded.person_id,'
                   ' key_id = excluded.key_id, environment = excluded.environment, show_text = excluded.show_text,'
@@ -1020,6 +1023,24 @@ class Store:
                    detail={'environment': environment, 'notify_at': notify_at})
         row = self._one('SELECT notify_at FROM apns_devices WHERE token = ?', (token.lower(),))
         return (row['notify_at'] if row else None) or DEFAULT_NOTIFY_AT
+
+    def _replace_apns_token(self, key_id: int, token: str) -> None:
+        with self._lock:
+            self._db.execute('BEGIN IMMEDIATE')
+            try:
+                for row in self._db.execute('SELECT token FROM apns_devices WHERE key_id = ? AND token != ?'
+                                            ' ORDER BY created_at DESC, rowid DESC', (key_id, token)).fetchall():
+                    # The badge last sent went to the old token: the new one is sent its own.
+                    self._db.execute('UPDATE OR IGNORE apns_devices SET token = ?, last_badge = NULL WHERE token = ?',
+                                     (token, row['token']))
+                    self._db.execute('DELETE FROM apns_devices WHERE token = ?', (row['token'],))
+                    self._db.execute('UPDATE OR IGNORE push_notified SET device = ? WHERE device = ?',
+                                     (f'apns:{token}', f"apns:{row['token']}"))
+                    self._db.execute('DELETE FROM push_notified WHERE device = ?', (f"apns:{row['token']}",))
+                self._db.execute('COMMIT')
+            except BaseException:
+                self._db.execute('ROLLBACK')
+                raise
 
     def set_apns_badge(self, token: str, badge: str | None) -> str:
         """A device's badge setting; None keeps what it had (all for a new one)."""

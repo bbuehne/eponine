@@ -64,8 +64,8 @@ def setup(tmp_path) -> Iterator[tuple[TestClient, FakeProvider, OidcProvider]]:
         yield http, fake, provider
 
 
-def leave_for_provider(http: TestClient, fake: FakeProvider) -> dict[str, str]:
-    answer = http.get('/v1/signin/oidc', follow_redirects=False)
+def leave_for_provider(http: TestClient, fake: FakeProvider, asked: dict[str, str] | None = None) -> dict[str, str]:
+    answer = http.get('/v1/signin/oidc', params=asked or {}, follow_redirects=False)
     assert answer.status_code == 302
     where = urlsplit(answer.headers['location'])
     assert f'{where.scheme}://{where.netloc}{where.path}' == f'{ISSUER}/authorize'
@@ -123,6 +123,47 @@ def test_a_state_works_once_and_only_for_a_while(setup) -> None:
     late = leave_for_provider(http, fake)
     provider.clock['at'] += STATE_LIFETIME + 1  # type: ignore[attr-defined]
     assert come_back(http, late['state']).headers['location'] == '/docket?signin=failed'
+
+
+@pytest.mark.parametrize(('asked', 'lands'), [
+    ({'to': 'connect', 'code': 'BCDF-GHJK'}, '/docket/connect?code=BCDF-GHJK'),
+    ({'to': 'connect'}, '/docket/connect'),
+    ({'to': 'keys', 'code': 'BCDF-GHJK'}, '/docket/keys'),
+    # Never anywhere else, nor with anything but a code.
+    ({'to': 'https://evil.example.com'}, '/docket'),
+    ({'to': '//evil.example.com', 'code': 'BCDF-GHJK'}, '/docket'),
+    ({'to': 'connect', 'code': 'x&signin=failed#y'}, '/docket/connect'),
+    ({'to': 'connect', 'code': 'B' * 200}, '/docket/connect'),
+])
+def test_it_comes_back_to_the_page_it_left_from(setup, asked: dict[str, str], lands: str) -> None:
+    http, fake, _ = setup
+    query = leave_for_provider(http, fake, asked)
+    assert query['redirect_uri'] == 'https://docket.example.com/v1/signin/oidc/callback', 'the one registered there'
+    back = come_back(http, query['state'])
+    assert back.headers['location'] == lands and http.get('/v1/me').json()['person'] == 'barry'
+
+
+def test_a_sign_in_that_fails_keeps_the_code_too(setup) -> None:
+    http, fake, provider = setup
+    asked = {'to': 'connect', 'code': 'BCDF-GHJK'}
+    query = leave_for_provider(http, fake, asked)
+    fake.token_claims = {'email': 'stranger@example.com'}
+    assert come_back(http, query['state']).headers['location'] == '/docket/connect?code=BCDF-GHJK&signin=unknown-email'
+
+    # Someone else's browser is not told where this one was going.
+    query = leave_for_provider(http, fake, asked)
+    http.cookies.clear()
+    assert come_back(http, query['state']).headers['location'] == '/docket?signin=failed'
+
+    query = leave_for_provider(http, fake, asked)
+
+    def unreachable(url: str, form: dict[str, str] | None = None) -> dict[str, Any]:
+        raise OidcUnavailable('no route to host')
+
+    provider._discovery, provider.fetch = None, unreachable
+    where = '/docket/connect?code=BCDF-GHJK&signin=provider-unavailable'
+    assert come_back(http, query['state']).headers['location'] == where
+    assert http.get('/v1/signin/oidc', params=asked, follow_redirects=False).headers['location'] == where
 
 
 def test_someone_with_no_account_here_is_told_so(setup) -> None:

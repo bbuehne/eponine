@@ -205,6 +205,28 @@ def test_a_machine_is_let_in_from_the_connect_page(page, live: Live) -> None:
     assert got['status'] == 'approved' and got['key'].startswith('dks_')
 
 
+def test_on_one_phone_the_connect_page_keeps_the_code_and_says_where_to_go(page, live: Live) -> None:
+    page.route('**/v1/signin/methods', lambda route: route.fulfill(
+        json={'password': True, 'access': False, 'oidc': 'Example ID'}))
+    with httpx2.Client(base_url=live.url) as http:
+        code = http.post('/v1/device', json={'label': 'iPhone'}).json()['userCode']
+    page.goto(f'{live.url}/docket/connect?code={code}')
+    provider = page.get_by_role('link', name='Sign in with Example ID')
+    expect(provider).to_have_attribute('href', f'/v1/signin/oidc?to=connect&code={code}')
+    page.goto(f'{live.url}/docket/keys')
+    expect(provider).to_have_attribute('href', '/v1/signin/oidc?to=keys')
+    page.goto(f'{live.url}/docket')
+    expect(provider).to_have_attribute('href', '/v1/signin/oidc')
+    # Back from a sign-in that failed: the reason, not only what to do first.
+    page.goto(f'{live.url}/docket/connect?code={code}&signin=failed')
+    expect(page.get_by_text('That sign-in did not check out.')).to_be_visible()
+
+    sign_in(page, live, f'/docket/connect?code={code}')
+    page.get_by_role('button', name='Approve').click()
+    expect(page.get_by_text('Approved. Go back to the app or program that showed the code')).to_be_visible()
+    expect(page.get_by_role('link', name='Open Docket in this browser')).to_be_visible()
+
+
 def test_a_key_for_issue_lists_is_named_for_all_it_can_do(page, live: Live) -> None:
     sign_in(page, live, '/docket/keys')
     page.get_by_label('Name it for where it goes').fill('Tracker')

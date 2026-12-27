@@ -129,6 +129,39 @@ def test_a_gone_device_is_dropped_and_a_revoked_key_stops_it(setup) -> None:
     assert store.apns_devices_of(1) == []
 
 
+def test_a_keys_new_device_token_replaces_its_old_one(setup) -> None:
+    world, apple, store = setup
+
+    def register(token: str, key: str = 'iphone', **more: str) -> dict:
+        answer = world.http.put('/v1/push/apns', headers=world.as_(key), json={'deviceToken': token} | more)
+        assert answer.status_code == 200
+        return answer.json()
+
+    new, newest = 'b' * 64, 'c' * 64
+    register(TOKEN, environment='sandbox', notifyAt='low', badge='questions')
+    queue_new(world, question('q1'))
+    # An app holds one key and one token: a new one is the same app, whatever build it is now.
+    kept = register(new, environment='production')
+    assert (kept['notifyAt'], kept['badge']) == ('low', 'questions'), 'what the device had chosen stays'
+    assert [row['token'] for row in store.apns_devices_of(1)] == [new]
+    queue_new(world, question('q1'), question('q2'))
+    assert told(apple) == [['q1'], ['q2']], 'one notification each, and none again for what it was told of'
+    assert apple.sent[-1]['url'] == f'https://api.push.apple.com/3/device/{new}'
+
+    # What it says as it registers counts over what it had.
+    assert register(newest, notifyAt='high', badge='tasks')['notifyAt'] == 'high'
+    assert [(row['token'], row['badge']) for row in store.apns_devices_of(1)] == [(newest, 'tasks')]
+
+    # Another device of the same person has a key of its own, and keeps its token.
+    world.keys['ipad'] = make_key(store, 1, 'client', {'see', 'answer'}, 'iPad app')
+    register(TOKEN, 'ipad')
+    register(new)
+    assert {row['token'] for row in store.apns_devices_of(1)} == {TOKEN, new}
+    # A token that moves to another key takes that key's old one's place too.
+    register(new, 'ipad')
+    assert [row['token'] for row in store.apns_devices_of(1)] == [new]
+
+
 def test_a_server_without_an_apple_key_says_so(tmp_path) -> None:
     app = create_app(tmp_path / 'db.sqlite3')
     store: Store = app.state.store

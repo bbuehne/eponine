@@ -98,15 +98,16 @@ class OidcProvider:
                 self.keys = lambda token: client.get_signing_key_from_jwt(token).key
         return self._discovery
 
-    def start(self, redirect_uri: str, browser: str) -> str:
+    def start(self, redirect_uri: str, browser: str, landing: str = '/docket') -> str:
         """Where to send the browser to sign in. `browser` is a secret only that
         browser holds: the return counts only from the same one, so nobody can
-        have someone else's browser finish a sign-in they began."""
+        have someone else's browser finish a sign-in they began. `landing` is
+        the page here it left from, and goes back to."""
         found = self.discovery()
         self._forget_stale()
         state, nonce, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(24), secrets.token_urlsafe(48)
         self._pending[state] = {'nonce': nonce, 'verifier': verifier, 'redirect_uri': redirect_uri,
-                                'browser': browser, 'until': self.now() + STATE_LIFETIME}
+                                'browser': browser, 'landing': landing, 'until': self.now() + STATE_LIFETIME}
         query = urllib.parse.urlencode({
             'response_type': 'code', 'client_id': self.client_id, 'redirect_uri': redirect_uri,
             'scope': 'openid email', 'state': state, 'nonce': nonce,
@@ -114,6 +115,14 @@ class OidcProvider:
             'code_challenge_method': 'S256',
         })
         return f'{found["authorization_endpoint"]}?{query}'
+
+    def landing(self, state: str, browser: str) -> str:
+        """The page a sign-in left from; the docket unless this browser began
+        it. To be asked before `finish`, which uses the state up."""
+        pending = self._pending.get(state)
+        if pending is None or not secrets.compare_digest(pending['browser'].encode(), browser.encode()):
+            return '/docket'
+        return pending['landing']
 
     def finish(self, state: str, code: str, browser: str) -> str | None:
         """The verified email of whoever signed in, or None when anything about

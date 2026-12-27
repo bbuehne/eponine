@@ -61,8 +61,8 @@ export async function decideCode(approve) {
     hideRequest();
     $('user-code').value = '';
     $('connect-result').textContent = approve
-      ? 'Approved. The machine is signed in; it says so within a few seconds.'
-      : 'Refused. The machine was not let in.';
+      ? 'Approved. Go back to the app or program that showed the code: it signs in within a few seconds.'
+      : 'Refused. It was not let in.';
   } catch (error) {
     $('connect-error').textContent = asText(error.message);
   }

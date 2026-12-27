@@ -33,6 +33,13 @@ Upgrading changes the database twice (to change 7), having first copied it.
 
 - The page showed its sign-in, with an error, while an answer was held for
   review whose session had nothing else listed.
+- An app whose device token changed was notified twice, at its old token and
+  its new one. A key now has one device token: a new one takes the old one's
+  place, and keeps its settings.
+- Signing in through an OpenID Connect provider from `/docket/connect` or
+  `/docket/keys` comes back there, and keeps the code being approved.
+- After approving a code, the page says to go back to the app or program that
+  showed it.
 
 ## 0.6.0 (2026-12-25)
 

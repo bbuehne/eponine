@@ -3,7 +3,7 @@
 // is called, what it reads first, and what it does once that is there.
 
 import { KEY_STORE, Refused, call, connected, onRefused, session } from './api.js';
-import { $, asText } from './dom.js';
+import { $, asText, el, fill } from './dom.js';
 import { applyTheme, currentTheme, nextTheme, showLink } from './header.js';
 import { endPush } from './push.js';
 import { readySigning } from './signing.js';
@@ -16,6 +16,7 @@ let page = {
   knowsWho: () => {},        // the person's name is known now
   left: async () => {},            // they signed out themselves: nothing unsent is kept either
   cannotLoad: 'This key cannot be used here.',
+  comeBackTo: () => '',      // what a sign-in through a provider needs to come back here
   signInFirst: '',           // said with the sign-in form when nobody is signed in
 };
 
@@ -32,7 +33,7 @@ async function offerSignInMethods() {
   try {
     const methods = await fetch('/v1/signin/methods', { cache: 'no-store', credentials: 'omit' }).then(r => r.json());
     if (typeof methods.oidc === 'string' && methods.oidc) {
-      $('oidc-link').textContent = `Sign in with ${methods.oidc}`;
+      fill($('oidc'), el('a', { class: 'button-link', href: `/v1/signin/oidc${page.comeBackTo()}`, text: `Sign in with ${methods.oidc}` }));
       $('oidc').hidden = false;
     }
   } catch {
@@ -62,7 +63,7 @@ export function signOut(why) {
   $('signin').hidden = false;
   offerSignInMethods();
   const failure = new URLSearchParams(location.search).get('signin');
-  $('signin-error').textContent = why || SIGN_IN_FAILURES[failure] || '';
+  $('signin-error').textContent = why || SIGN_IN_FAILURES[failure] || page.signInFirst;
   showLink('', 'Not connected');
 }
 
@@ -167,7 +168,7 @@ async function signInWithAccess() {
       referrerPolicy: 'no-referrer',
     });
   } catch {
-    signOut(page.signInFirst);
+    signOut();
     return;
   }
   if (answer.ok) {
@@ -182,7 +183,7 @@ async function signInWithAccess() {
       detail = '';
     }
   }
-  signOut(typeof detail === 'string' && detail ? `${detail}.` : page.signInFirst);
+  signOut(typeof detail === 'string' && detail ? `${detail}.` : '');
 }
 
 async function leave() {

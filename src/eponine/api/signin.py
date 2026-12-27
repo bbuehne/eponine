@@ -3,8 +3,10 @@ Cloudflare Access."""
 
 # No `from __future__ import annotations` here: FastAPI reads these functions'
 # parameter types at run time, and several name things local to `add`.
+import re
 import secrets
 import time
+import urllib.parse
 from collections import defaultdict
 from typing import Annotated, Any
 
@@ -22,6 +24,10 @@ from .server import Server
 COOKIE = 'docket_key'
 #: Knows a browser again when a provider sends it back; signs nobody in.
 SIGN_IN_COOKIE = 'docket_signin'
+# The pages a sign-in through a provider can come back to, by the name the page gives.
+LANDINGS = {'connect': '/docket/connect', 'keys': '/docket/keys'}
+# As a person may type one: enough to keep anything else out of the address.
+CODE_TYPED = re.compile(r'[A-Za-z0-9 -]{1,20}')
 
 #: How long a browser stays signed in.
 BROWSER_DAYS = 30
@@ -34,6 +40,10 @@ SIGN_IN_FAILURES = 10
 SIGN_IN_FAILURES_PER_NAME = 100
 
 SIGN_IN_WINDOW = 15 * 60
+
+
+def not_signed_in(where: str, why: str) -> RedirectResponse:
+    return RedirectResponse(f"{where}{'&' if '?' in where else '?'}signin={why}", status_code=303)
 
 
 def add(app: FastAPI, server: Server) -> None:
@@ -72,18 +82,23 @@ def add(app: FastAPI, server: Server) -> None:
         return {'password': True, 'access': access is not None, 'oidc': None if oidc is None else oidc.name}
 
     @app.get('/v1/signin/oidc', include_in_schema=False)
-    def sign_in_with_oidc(request: Request, docket_signin: Annotated[str | None, Cookie()] = None) -> RedirectResponse:
+    def sign_in_with_oidc(request: Request, to: str = '', code: str = '',
+                          docket_signin: Annotated[str | None, Cookie()] = None) -> RedirectResponse:
         """Sends the browser to the provider to sign in, with a cookie to know
         it by when it comes back. One it already has serves, so signing in
-        from two tabs works."""
+        from two tabs works. It comes back to the page `to` names (see
+        LANDINGS), with the code of the machine being let in, if any."""
         knock(request)
         if oidc is None:
             raise HTTPException(404, 'this server does not sign in through an identity provider')
         browser = docket_signin or secrets.token_urlsafe(24)
+        landing = LANDINGS.get(to, '/docket')
+        if to == 'connect' and CODE_TYPED.fullmatch(code):
+            landing += '?' + urllib.parse.urlencode({'code': code})
         try:
-            where = oidc.start(f'{public_base(request)}/v1/signin/oidc/callback', browser)
+            where = oidc.start(f'{public_base(request)}/v1/signin/oidc/callback', browser, landing)
         except OidcUnavailable:
-            return RedirectResponse('/docket?signin=provider-unavailable', status_code=303)
+            return not_signed_in(landing, 'provider-unavailable')
         leaving = RedirectResponse(where, status_code=302)
         # Lax, not strict: the provider's site sends the browser back.
         leaving.set_cookie(SIGN_IN_COOKIE, browser, max_age=int(STATE_LIFETIME), httponly=True, samesite='lax',
@@ -94,21 +109,22 @@ def add(app: FastAPI, server: Server) -> None:
     def oidc_callback(request: Request, state: str = '', code: str = '',
                       docket_signin: Annotated[str | None, Cookie()] = None) -> RedirectResponse:
         """Where the provider sends the browser back. Whatever happens, it
-        lands on the docket page, with a word on what went wrong, if anything:
-        never anywhere the request names."""
+        lands on the page the sign-in left from, with a word on what went
+        wrong, if anything: never anywhere this request names."""
         knock(request)
         if oidc is None:
             raise HTTPException(404, 'this server does not sign in through an identity provider')
+        back_to = oidc.landing(state, docket_signin or '')
         try:
             email = oidc.finish(state, code, docket_signin or '')
         except OidcUnavailable:
-            return RedirectResponse('/docket?signin=provider-unavailable', status_code=303)
+            return not_signed_in(back_to, 'provider-unavailable')
         if email is None:
-            return RedirectResponse('/docket?signin=failed', status_code=303)
+            return not_signed_in(back_to, 'failed')
         person = store.person_by_email(email)
         if person is None:
-            return RedirectResponse('/docket?signin=unknown-email', status_code=303)
-        landing = RedirectResponse('/docket', status_code=303)
+            return not_signed_in(back_to, 'unknown-email')
+        landing = RedirectResponse(back_to, status_code=303)
         open_browser(person, request, landing, f'browser ({oidc.name})')
         return landing
 

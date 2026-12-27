@@ -37,5 +37,9 @@ startPage({
     forgetKeys();
     forgetCode();
   },
-  signInFirst: connecting ? 'Sign in first, then type the code.' : '',
+  comeBackTo: () => {
+    const code = connecting && new URLSearchParams(location.search).get('code');
+    return `?${new URLSearchParams({ to: connecting ? 'connect' : 'keys', ...(code ? { code } : {}) })}`;
+  },
+  signInFirst: connecting ? 'Sign in first, then approve the code.' : '',
 });
