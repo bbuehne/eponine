@@ -402,6 +402,53 @@ def test_approving_lets_in_the_machine_that_is_shown(page, live: Live) -> None: 
     assert states == ['pending', 'approved']
 
 
+def test_a_saved_answer_of_a_group_says_so_and_leads_to_the_rest(page, live: Live) -> None:  # noqa: F811
+    def one(number: int, **meta) -> dict:
+        return {**question(f'q{number}', f'Which voice for part {number}?'), 'meta': {'group': 'Voices', **meta}}
+
+    def queued(*items: dict) -> None:
+        with httpx2.Client(base_url=live.url, headers=live.as_session()) as http:
+            http.put(f'/v1/targets/{target}/items', json={'items': list(items)}).raise_for_status()
+
+    # One set aside doesn't hold the group up, and one Claude chose for itself has left it.
+    besides = [one(4, isDeferred=True), {**one(5), 'status': 'assumed'}, question('q9', 'Of no group')]
+    target = queue(live, one(1), one(2), one(3), *besides)
+    sign_in(page, live)
+    expect(page.get_by_text('To answer together: Voices (0 of 3 answered)')).to_be_visible()
+
+    # Answering the last of them leads to the others first, not to what is listed after.
+    page.locator('.item-row', has_text='part 3?').click()
+    option(page, 'Tabs').click()
+    expect(page.locator('#reading h2')).to_have_text('Which voice for part 1?')
+    [given] = take(live, target)
+    with httpx2.Client(base_url=live.url, headers=live.as_session()) as http:
+        http.post(f"/v1/targets/{target}/responses/{given['id']}/outcome", json={'accepted': True, 'outcome': 'held'}).raise_for_status()
+    queued(one(1), one(2), one(3, heldAnswer='Tabs'), *besides)
+
+    expect(page.get_by_text('To answer together: Voices (1 of 3 answered)')).to_be_visible()
+    row = page.locator('.item-row', has_text='part 3?')
+    expect(row).to_contain_text('Answer saved: Tabs')
+    row.click()
+    saved = page.locator('.saved')
+    expect(saved).to_contain_text('Answer saved: Tabs')
+    expect(saved).to_contain_text('2 more to answer before Claude gets them together.')
+    saved.get_by_role('button', name='Go on to q1').click()
+    expect(page.locator('#reading h2')).to_have_text('Which voice for part 1?')
+    expect(page.locator('.saved')).to_have_count(0)
+
+    # The card follows what becomes of the others.
+    row.click()
+    queued(one(1, heldAnswer='Spaces'), one(2), one(3, heldAnswer='Tabs'), *besides)
+    expect(saved).to_contain_text('1 more to answer before Claude gets them together.')
+    expect(saved.get_by_role('button', name='Go on to q2')).to_be_visible()
+
+    # On a phone there is one way on, not two.
+    page.set_viewport_size({'width': 390, 'height': 800})
+    page.locator('body[data-size="phone"]').wait_for()
+    expect(saved.get_by_role('button', name='Go on to q2')).to_be_visible()
+    expect(page.get_by_role('button', name='Go on to the next one')).to_have_count(0)
+
+
 def test_nothing_runs_off_a_narrow_screen(page, live: Live) -> None:  # noqa: F811
     dana, _ = person(live, 'dana')
     long = 'Averylongunbrokenname_' * 4

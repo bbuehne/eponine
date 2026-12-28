@@ -6,6 +6,7 @@ import { agoNode, asText, clock, el, focusCard, since } from '../shared/dom.js';
 import { countWords, filesOf } from './files.js';
 import { answerOf, drawDecision } from './decided.js';
 import { open, said } from './given.js';
+import { groupOf } from './groups.js';
 import { drawItem, resolve } from './items.js';
 import { colorOf, fromLine, projectOf } from './projects.js';
 import { keepChosen } from './rail.js';
@@ -30,7 +31,7 @@ function rowNote({ key, item, response, question, section }) {
   if (section === 'changeable') return `${item.person && item.person !== session.me ? asText(item.person) : 'You'}: ${answerOf(item)}`;
   const meta = item.meta || {};
   if (section === 'chosen' && meta.assumption) return `Went with: ${asText(meta.assumption)}`;
-  return meta.heldAnswer ? `Held in its group: ${asText(meta.heldAnswer)}` : null;
+  return meta.heldAnswer ? `Answer saved: ${asText(meta.heldAnswer)}` : null;
 }
 
 function marksOf({ item }) {
@@ -42,7 +43,7 @@ function marksOf({ item }) {
 }
 
 function drawRow(entry) {
-  const { key, project, target, section } = entry;
+  const { key, project, target, item, section } = entry;
   const note = rowNote(entry);
   const several = project.sessions && project.sessions.length > 1 && target ? asText(target.name || target.id) : null;
   return el('button', {
@@ -53,7 +54,7 @@ function drawRow(entry) {
     onclick: () => { open(key); window.scrollTo(0, 0); focusCard(entry.question ? entry.id : key); },
   }, [
     el('span', { class: 'row-title', text: entry.title }),
-    note ? el('span', { class: 'row-note', text: note }) : null,
+    note ? el('span', { class: `row-note${item && (item.meta || {}).heldAnswer ? ' good' : ''}`, text: note }) : null,
     el('span', { class: 'row-from' }, [
       el('span', { class: 'where-from', text: [project.label || project.name, several].filter(Boolean).join(' · ') }),
       el('span', { class: 'item-id', text: entry.id }), ...marksOf(entry), askedAt(entry.at, entry.isDecision ? 'Answered' : 'Asked'),
@@ -73,7 +74,10 @@ export function drawSection({ id, label, entries, canFold, isFolded }, saved) {
   let group = '';
   for (const entry of isFolded ? [] : entries) {
     const mine = entry.group ? `${entry.target.id}/${entry.group}` : '';
-    if (mine && mine !== group) rows.push(el('p', { class: 'group-name', text: `To answer together: ${entry.group}` }));
+    if (mine && mine !== group) {
+      const { answered, count } = groupOf(entry.target, entry.item);
+      rows.push(el('p', { class: 'group-name', text: `To answer together: ${entry.group} (${answered} of ${count} answered)` }));
+    }
     group = mine;
     rows.push(drawRow(entry));
   }
@@ -93,7 +97,7 @@ function card(target, item, isDecision = false) {
   const draft = state.drafts.get(key);
   const signature = JSON.stringify([
     item, target.endedAt || null, target.name, state.view.vote === key, colorOf(projectOf(target).key), state.latest.get(key) || null, state.busy.has(key), state.errors.get(key) || null,
-    state.held && state.held.key === key, draft ? [draft.picks, draft.ticks] : [], state.usesKeys, isDecision, target.actions || [],
+    state.held && state.held.key === key, draft ? [draft.picks, draft.ticks] : [], state.usesKeys, isDecision, target.actions || [], groupOf(target, item),
   ]);
   const kept = state.cards.get(key);
   if (kept && kept.signature === signature) return kept.node;

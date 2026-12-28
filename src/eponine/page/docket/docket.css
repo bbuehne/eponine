@@ -108,7 +108,11 @@ article { outline: none; overflow-wrap: anywhere; }
 .note { margin: 0.75rem 0; overflow-wrap: anywhere; }
 .note.warn { color: var(--warn); }
 .note.bad { color: var(--bad); }
-.note.good { color: var(--good); }
+.note.good, .row-note.good { color: var(--good); }
+.saved { margin: 0.75rem 0; padding: 0.8rem 1rem; border: 1px solid var(--good); border-radius: 12px; }
+.saved p { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+.saved p:last-child { margin-bottom: 0; }
+.saved .saved-answer { font-weight: 600; }
 .row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 
 .options { display: grid; gap: 0.6rem; margin: 0 0 1rem; }

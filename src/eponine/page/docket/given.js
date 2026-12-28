@@ -4,6 +4,7 @@
 
 import { call, session } from '../shared/api.js';
 import { asText } from '../shared/dom.js';
+import { groupOf } from './groups.js';
 import { fromReply } from './live.js';
 import { signed } from './signed.js';
 import { CLIENT, keyOf, render, state, unsettled } from './state.js';
@@ -145,7 +146,7 @@ let timer = null;
 export async function give(target, item, action, extra) {
   const key = keyOf(target.id, item.id);
   if (state.busy.has(key) || (state.held && state.held.key === key)) return;
-  const next = following(key);
+  const next = following(key, groupOf(target, item));
   sendHeld();
   state.busy.add(key);
   state.errors.delete(key);
@@ -198,8 +199,11 @@ export function undo() {
   open(one.key);
 }
 
-// What to look at next: what follows in the queue, else the first of it.
-function following(key) {
+// What to look at next: the rest of its group, which Claude gets together;
+// then what follows in the queue, else the first of it.
+function following(key, group) {
+  const together = group && group.left.map(id => keyOf(key.split('/')[0], id)).find(one => state.sequence.includes(one));
+  if (together) return together;
   const at = state.sequence.indexOf(key);
   return [...state.sequence.slice(at + 1), ...state.sequence.slice(0, Math.max(at, 0))].find(one => one !== key);
 }

@@ -9,6 +9,7 @@ import { $, el, fill, focusCard, keepPlace, tick } from '../shared/dom.js';
 import { startPage } from '../shared/signin.js';
 import { forgetFiles, offerFiles } from './files.js';
 import { canUndo, open, recallUnsent, said, sendHeld, setUndo, undo } from './given.js';
+import { nextOfGroup } from './groups.js';
 import { openLinked, showLinked } from './links.js';
 import { drawEntry, drawSection, drawVoting } from './list.js';
 import { listen, loadAll, lookAgain } from './live.js';
@@ -59,7 +60,8 @@ function draw() {
   const cameUp = isOne && entry && entry.key !== shownKey;
   const card = isOne && entry ? drawEntry(entry) : null;
   if (card && cameUp) card.classList.add('came-up');
-  const hasNext = card && !state.isWide && !entry.needs && state.sequence.length > 0;
+  const hasNext = card && !state.isWide && !entry.needs && state.sequence.length > 0
+    && !(entry.item && !entry.isDecision && nextOfGroup(entry.target, entry.item));
   fill($('reading'), card, hasNext ? nextButton() : null);
   shownKey = isOne && entry ? entry.key : null;
   $('empty').hidden = !isOne || Boolean(entry);

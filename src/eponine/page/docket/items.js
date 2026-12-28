@@ -4,7 +4,8 @@
 import { call, session } from '../shared/api.js';
 import { agoNode, asText, el } from '../shared/dom.js';
 import { drawFiles, filesOf } from './files.js';
-import { draftOf, give, isStray, respond, said, undo } from './given.js';
+import { draftOf, give, isStray, open, respond, said, undo } from './given.js';
+import { groupOf, nextOfGroup } from './groups.js';
 import { fromReply } from './live.js';
 import { fromLine, projectOf } from './projects.js';
 import { signedResend } from './signed.js';
@@ -116,6 +117,20 @@ function holdsLine(item) {
   return words ? el('p', { class: `holds ${kind}`, text: words }) : null;
 }
 
+// An answer the session keeps until the rest of its group have theirs: it went
+// through, and what is left to do is elsewhere.
+function savedNote(target, item) {
+  if (target.access === 'see') return el('p', { class: 'note', text: `Answer saved: ${asText(item.meta.heldAnswer)}` });
+  const { left } = groupOf(target, item) || { left: [] };
+  const next = nextOfGroup(target, item);
+  return el('div', { class: 'saved' }, [
+    el('p', { class: 'saved-answer', text: `Answer saved: ${asText(item.meta.heldAnswer)}` }),
+    el('p', { text: `${left.length ? `${left.length} more to answer before Claude gets them together.` : 'Every question of its group has an answer.'} To change this one, answer it again.` }),
+    next ? el('button', { type: 'button', class: 'main', text: `Go on to ${next}`, 'data-focus': `${keyOf(target.id, item.id)}/next`,
+      onclick: () => { open(keyOf(target.id, next)); window.scrollTo(0, 0); } }) : null,
+  ]);
+}
+
 export function drawItem(target, item) {
   const key = keyOf(target.id, item.id);
   const content = item.content || {};
@@ -140,6 +155,7 @@ export function drawItem(target, item) {
     ]),
     el('h2', { class: 'title', text: asText(item.title) }),
   ];
+  if (meta.heldAnswer && !unsettled(waiting) && !isHeld) parts.push(savedNote(target, item));
   if (content.context) parts.push(...written(content.context));
   if (!unsettled(waiting) && !isHeld) parts.push(holdsLine(item));
   // Votes: beside the files, here or on their own page, or a way to that page.
@@ -156,9 +172,6 @@ export function drawItem(target, item) {
   if ((voteOf(item) || isElsewhere) && !isAlone) {
     parts.push(el('div', { class: 'row' }, reviewLink(key, isElsewhere ? ownPageWords(item, isOpen).open : 'Open on its own page',
       isElsewhere && isOpen, () => { openVoting(key); render(); })));
-  }
-  if (meta.heldAnswer) {
-    parts.push(el('p', { class: 'note', text: `Held in its group: ${asText(meta.heldAnswer)}` }));
   }
 
   if (item.kind === 'task') {
