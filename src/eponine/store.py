@@ -1058,7 +1058,8 @@ class Store:
     def unanswered(self, person_id: int) -> dict[str, int]:
         """What waits for a person to answer, by kind: open questions and tasks
         in sessions still running, in their own projects and in those shared
-        with them to answer (not muted), with no answer on its way or held, and not set aside. What
+        with them to answer (not muted), with no answer on its way or held (by the server, or by the session
+        for the rest of its group: `heldAnswer`), and not set aside. What
         Claude moved on from doesn't count, nor does anything they may only see."""
         counts = {'question': 0, 'task': 0}
         for target, access in self.visible_targets(person_id):
@@ -1066,7 +1067,8 @@ class Store:
                 continue
             for item in self.items_of(target['id']):
                 meta = item.get('meta') or {}
-                if item.get('status') != 'open' or meta.get('isDeferred') is True or item.get('kind') not in counts:
+                if item.get('status') != 'open' or meta.get('isDeferred') is True or meta.get('heldAnswer') \
+                        or item.get('kind') not in counts:
                     continue
                 if self.unsettled_response_for(target['id'], item['id']) is None:
                     counts[item['kind']] += 1

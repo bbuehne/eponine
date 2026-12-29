@@ -216,8 +216,9 @@ notification.
 
 A native app's icon badge counts what waits for its person to answer: open
 questions and tasks in sessions still running, in their own projects and in
-those shared with them to answer (not muted), with no answer on its way or held, not set aside, and not
-moved on from. Each device chooses (`badge`, when it registers): `all`,
+those shared with them to answer (not muted), with no answer on its way or held (also
+by the session, for the rest of its group), not set aside, and not moved on
+from. Each device chooses (`badge`, when it registers): `all`,
 `questions`, `tasks`, or `off`. The badge rides on each notification, and
 when the count changes otherwise (an answer sent, an item gone, a setting
 changed) the device gets a badge-only update, with nothing shown or heard. A native iPhone app is notified through Apple directly; see

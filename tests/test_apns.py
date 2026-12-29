@@ -309,6 +309,17 @@ def test_the_badge_counts_unanswered_questions_and_tasks(setup) -> None:
     assert badges(apple)[-1] == 0
 
 
+def test_an_answer_saved_for_its_group_no_longer_counts(setup) -> None:
+    world, apple, _ = setup
+    world.http.put('/v1/push/apns', headers=world.as_('iphone'), json={'deviceToken': TOKEN})
+    queue_new(world, question('q1', group='Voices'), question('q2', group='Voices'))
+    assert apple.sent[-1]['body']['aps']['badge'] == 2
+    queue_new(world, question('q1', group='Voices', heldAnswer='Tabs'), question('q2', group='Voices'))
+    assert badges(apple)[-1] == 1, 'answered, and kept by the session until the rest are'
+    queue_new(world, question('q1', group='Voices', heldAnswer=''), question('q2', group='Voices'))
+    assert badges(apple)[-1] == 2, 'taken back: it waits again'
+
+
 def test_a_device_chooses_what_its_badge_counts_and_a_change_shows_at_once(setup) -> None:
     world, apple, store = setup
     register = lambda **body: world.http.put('/v1/push/apns', headers=world.as_('iphone'),  # noqa: E731

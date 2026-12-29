@@ -12,7 +12,7 @@ version running, and `formats`, which changes whenever a message does.
 
 - An answer kept until the rest of its group is answered no longer looks
   unsent: the docket page says it is saved and how many are left, and leads to
-  the next one.
+  the next one. The iPhone app's badge no longer counts it.
 
 ## 0.7.0 (2026-12-27)
 
