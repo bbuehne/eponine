@@ -3,7 +3,7 @@
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any
@@ -253,13 +253,21 @@ class Server:
         if response is not None and target is not None:
             self.badges_later(self.store.to_notify(target))
 
-    def announce_target(self, target_id: str) -> None:
+    def announce_target(self, target_id: str, seen_by: Iterable[int] = ()) -> None:
         """A target connected or ended: read and told in one turn too, so one
-        that comes back as it ends is not left showing as ended."""
+        that comes back as it ends is not left showing as ended. `seen_by`:
+        who could see it before. A session may move to another project, and
+        whoever no longer sees it is told to read again, not where it went."""
         with self.announcing:
             target = self.store.target(target_id)
-            if target is not None:
-                self.broadcast(target, 'target', None)
+            if target is None:
+                return
+            self.broadcast(target, 'target', None)
+            lost = set(seen_by) - set(self.store.audience_of(target))
+            for person_id in lost:
+                self.hub.read_again(person_id)
+        if lost:
+            self.badges_later(lost)
 
     def announce_queue(self, target_id: str) -> None:
         """A target's items changed. They carry their answers, so they are read

@@ -13,7 +13,7 @@ from ..models import (
     LeftSeen, LeftSeenIn, PassedOnSeen, PassedOnSeenIn,
 )
 from ..push import level_of
-from ..store import Key, project_of
+from ..store import Key, project_of, target_id_of
 from .server import Server
 from .stakeholders import decision_view, passed_view
 
@@ -40,12 +40,14 @@ def add(app: FastAPI, server: Server) -> None:
     def connect(body: ConnectIn, key: Annotated[Key, Depends(as_target)]) -> dict[str, Any]:
         if body.api != API:
             raise HTTPException(400, f'this server speaks api {API}, not {body.api}')
+        known = store.target(target_id_of(key.person_id, body.tool, body.session))
+        seen_by = [] if known is None else store.audience_of(known)
         target_id = store.connect_target(key, body.tool, body.session, body.name, body.cwd, body.root,
                                          body.repoRoot, body.machine, body.project, body.actions, body.origin)
         if body.service is not None:
             store.register_service(key.person_id, body.tool, body.service.name)
         target = server.owned_target(target_id, key)
-        server.announce_target(target_id)
+        server.announce_target(target_id, seen_by)
         for response_id in store.offer_again(target_id):
             server.announce_response(key.person_id, response_id)
         owner = store.person(key.person_id)

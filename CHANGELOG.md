@@ -6,6 +6,13 @@ calls under `/v1/` keep working for existing clients throughout: a field may be
 added, never removed or given another meaning. `GET /v1/health` gives the
 version running, and `formats`, which changes whenever a message does.
 
+## Unreleased
+
+### Fixed
+
+- When a session moves out of a shared project, whoever it was shared with is
+  told at once: it leaves their list, and their app's badge no longer counts it.
+
 ## 0.7.1 (2026-12-30)
 
 ### Changed

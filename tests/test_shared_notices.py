@@ -55,6 +55,20 @@ def told(apple: FakeApple) -> list[str]:
     return ['barry' if one['url'].endswith(BARRYS) else 'dana' for one in apple.sent]
 
 
+def test_a_session_that_leaves_the_project_leaves_their_badge(setup) -> None:
+    world, apple = setup
+    target = connect(world)
+    share(world, person='dana', canAnswer=True)
+    queue(world, target, question('q1'))
+    pool = world.http.app.state.badge_pool  # type: ignore[attr-defined]
+    pool.submit(lambda: None).result()
+    apple.badges.clear()
+    world.http.post('/v1/targets', headers=world.as_('session'), json={
+        'tool': 'cc-docket', 'session': 's1', 'name': 'x', 'cwd': 'C:\\x', 'root': 'C:\\x', 'machine': 'DESKTOP-1'})
+    pool.submit(lambda: None).result()
+    assert [(one['url'].endswith(DANAS), one['body']['aps']['badge']) for one in apple.badges] == [(True, 0)]
+
+
 def test_someone_who_may_answer_is_told_and_someone_who_may_only_see_is_not(setup) -> None:
     world, apple = setup
     target = connect(world)

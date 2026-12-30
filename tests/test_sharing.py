@@ -149,6 +149,40 @@ def test_events_reach_whoever_a_project_is_shared_with(world: World) -> None:  #
     assert 'queue' in names and 'target' in names
 
 
+def moved(world: World, root: str) -> str:  # noqa: F811
+    """The session, reporting that it now works in this project."""
+    return world.http.post('/v1/targets', headers=world.as_('session'), json={
+        'tool': 'cc-docket', 'session': 's1', 'name': 'x', 'cwd': root, 'root': root, 'repoRoot': root,
+        'project': root, 'machine': 'DESKTOP-1'}).json()['target']
+
+
+def test_whoever_loses_sight_of_a_moved_session_reads_again(world: World) -> None:  # noqa: F811
+    store: Store = world.http.app.state.store  # type: ignore[attr-defined]
+    hub = world.http.app.state.hub  # type: ignore[attr-defined]
+    told: list[int] = []
+    hub.read_again = told.append
+    dana = store.person_by_name('dana')['id']
+    target = connect(world)
+    share(world, person='dana')
+    send_queue(world, target, question())
+    told.clear()
+    connect(world)
+    assert told == [], 'the same project: nothing to read again'
+    danas = overhear(world, dana)
+    assert moved(world, 'C:\\work\\private') == target
+    assert danas_targets(world) == []
+    assert told == [dana], 'the owner still sees it, and hears of it as usual'
+    assert danas == [], 'nor is she told where it went'
+    told.clear()
+    connect(world)
+    assert told == [] and len(danas) == 1, 'back again, she hears of it'
+    made = world.http.post('/v1/shares', headers=world.as_('phone'), json={'person': 'dana', 'everything': True})
+    assert made.status_code == 200, made.text
+    told.clear()
+    moved(world, 'C:\\work\\private')
+    assert told == [], 'a share of everything follows it'
+
+
 def test_a_session_learns_its_owners_name_on_connecting(world: World) -> None:  # noqa: F811
     answer = world.http.post('/v1/targets', headers=world.as_('session'), json={
         'tool': 'cc-docket', 'session': 's9', 'name': 'n', 'cwd': 'c', 'root': 'r', 'machine': 'm'})
