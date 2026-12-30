@@ -107,6 +107,16 @@ def take(live: Live, target: str) -> list[dict]:
         return http.get(f'/v1/targets/{target}/responses', params={'wait': 0}).json()['responses']
 
 
+def taken(live: Live, target: str, count: int) -> list[dict]:
+    """This many responses, taken as they arrive: the page shows one as on its
+    way from the moment it is sent, before the server has it."""
+    found, until = [], time.monotonic() + 10
+    while len(found) < count and time.monotonic() < until:
+        found += take(live, target)
+        time.sleep(0.05)
+    return found
+
+
 def question(item_id: str = 'q1', title: str = 'Tabs or spaces?') -> dict:
     return {'id': item_id, 'kind': 'question', 'title': title, 'status': 'open',
             'content': {'options': ['Tabs', 'Spaces']}, 'meta': {}}
@@ -319,7 +329,7 @@ def test_clearing_what_claude_moved_on_from(page, live: Live) -> None:
     page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='Keep all of these (2)').click()
     page.get_by_role('button', name='Keep all of these').wait_for(state='hidden')
-    sent = sorted((one['item'], one['action']) for one in take(live, target))
+    sent = sorted((one['item'], one['action']) for one in taken(live, target, 2))
     assert sent == [('q1', 'keep'), ('q2', 'keep')]
 
 

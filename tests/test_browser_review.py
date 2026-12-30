@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip('playwright')
 
 from playwright.sync_api import expect  # noqa: E402
-from test_browser import at_once, leave, live, Live, note, option, PASSWORD, question, queue, settings, sign_in, take  # noqa: E402, F401
+from test_browser import at_once, leave, live, Live, note, option, PASSWORD, question, queue, settings, sign_in, take, taken  # noqa: E402, F401
 
 #: A push service that is always there, in place of the browser's own, which
 #: needs one on the internet. The worker and its registration are real.
@@ -337,7 +337,7 @@ def test_clearing_what_claude_moved_on_from_keeps_to_the_search(page, live: Live
     page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='Keep all of these (1)').click()
     page.get_by_role('button', name='Keep all of these').wait_for(state='hidden')
-    assert [one['item'] for one in take(live, target)] == ['q0']
+    assert [one['item'] for one in taken(live, target, 1)] == ['q0']
 
 
 def test_words_written_while_an_answer_is_on_its_way_are_kept(page, live: Live) -> None:  # noqa: F811
