@@ -14,6 +14,13 @@ version running, and `formats`, which changes whenever a message does.
   unsent: the docket page says it is saved and how many are left, and leads to
   the next one. The iPhone app's badge no longer counts it.
 
+### Fixed
+
+- A session that reconnects while its end is being told no longer shows as
+  ended until the next refresh.
+- Decisions a session sends after it ended are not kept: nobody could apply a
+  change to them.
+
 ## 0.7.0 (2026-12-27)
 
 Upgrading changes the database twice (to change 7), having first copied it.

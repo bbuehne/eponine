@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import threading
 
 import pytest
 
@@ -257,6 +258,51 @@ def test_a_decisions_words_go_when_its_session_ends(world: World) -> None:  # no
     assert any('"decided":[]' in one.replace(' ', '') for one in heard if one.startswith('event: queue'))
     store = world.http.app.state.store  # type: ignore[attr-defined]
     assert store._one("SELECT 1 FROM decided WHERE body LIKE '%PRIVATE-WORDS%'") is None
+
+
+def test_a_session_that_ended_leaves_no_decisions_behind_when_its_last_list_comes_late(world: World) -> None:  # noqa: F811
+    target = connect(world)
+    world.http.post(f'/v1/targets/{target}/end', headers=world.as_('session'))
+    send(world, target, question('q9'), decided=(decision(choice='PRIVATE-WORDS'),))
+    assert seen(world)['decided'] == [], 'nobody could apply a change to it'
+    assert [one['id'] for one in seen(world)['items']] == ['q9'], 'its questions wait for it, as ever'
+    connect(world)
+    send(world, target, decided=(decision(),))
+    assert [one['id'] for one in seen(world)['decided']] == ['q1'], 'back again, it lists them as before'
+
+
+def test_a_session_taken_for_gone_keeps_the_decisions_it_sends_when_it_is_back(world: World) -> None:  # noqa: F811
+    target = connect(world)
+    world.clock.advance(VANISHED_AFTER + 1)
+    world.http.app.state.store.purge()  # type: ignore[attr-defined]
+    send(world, target, decided=(decision(),))
+    assert [one['id'] for one in seen(world)['decided']] == ['q1']
+
+
+def test_a_session_that_comes_back_as_it_ends_is_told_of_in_that_order(world: World) -> None:  # noqa: F811
+    target = connect(world)
+    hub = world.http.app.state.hub  # type: ignore[attr-defined]
+    publish = hub.publish
+    told: list[bool] = []
+    ending, is_back = threading.Event(), threading.Event()
+
+    def slowly(who: int, event: str, data: dict) -> None:
+        if event == 'target':
+            if data['endedAt'] is not None:
+                ending.set()
+                is_back.wait(1)  # Its end is read, and not told yet.
+            told.append(data['endedAt'] is not None)
+        publish(who, event, data)
+
+    hub.publish = slowly
+    end = threading.Thread(target=world.http.post, args=(f'/v1/targets/{target}/end',),
+                           kwargs={'headers': world.as_('session')})
+    end.start()
+    assert ending.wait(5)
+    connect(world)
+    is_back.set()
+    end.join(5)
+    assert told == [True, False], 'what is so now is told last'
 
 
 def test_they_go_too_when_a_session_was_not_heard_from(world: World) -> None:  # noqa: F811

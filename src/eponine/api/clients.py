@@ -80,8 +80,10 @@ def add(app: FastAPI, server: Server) -> None:
         store.set_muted(key.person_id, target, body.muted)
         server.badges_later([key.person_id])
         # Every session of the project shows the change, in each open client.
-        for other in store.targets_of(target['person_id']):
-            now = store.access_to(other, key.person_id)
-            if now is not None and other['machine'] == target['machine'] and same_project(project_of(other), project_of(target)):
-                hub.publish(key.person_id, 'target', server.view_for(other, now))
+        with server.announcing:  # Read and told in one turn, as announce_target does.
+            for other in store.targets_of(target['person_id']):
+                now = store.access_to(other, key.person_id)
+                if now is not None and other['machine'] == target['machine'] \
+                        and same_project(project_of(other), project_of(target)):
+                    hub.publish(key.person_id, 'target', server.view_for(other, now))
         return {'muted': body.muted}

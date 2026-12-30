@@ -253,6 +253,14 @@ class Server:
         if response is not None and target is not None:
             self.badges_later(self.store.to_notify(target))
 
+    def announce_target(self, target_id: str) -> None:
+        """A target connected or ended: read and told in one turn too, so one
+        that comes back as it ends is not left showing as ended."""
+        with self.announcing:
+            target = self.store.target(target_id)
+            if target is not None:
+                self.broadcast(target, 'target', None)
+
     def announce_queue(self, target_id: str) -> None:
         """A target's items changed. They carry their answers, so they are read
         and told in turn with those (see announce_response)."""

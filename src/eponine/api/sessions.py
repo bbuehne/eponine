@@ -45,7 +45,7 @@ def add(app: FastAPI, server: Server) -> None:
         if body.service is not None:
             store.register_service(key.person_id, body.tool, body.service.name)
         target = server.owned_target(target_id, key)
-        server.broadcast(target, 'target', None)
+        server.announce_target(target_id)
         for response_id in store.offer_again(target_id):
             server.announce_response(key.person_id, response_id)
         owner = store.person(key.person_id)
@@ -61,6 +61,7 @@ def add(app: FastAPI, server: Server) -> None:
     def send_queue(target_id: str, body: QueueIn, key: Annotated[Key, Depends(as_target)],
                    background: BackgroundTasks) -> dict[str, Any]:
         target = server.owned_target(target_id, key)
+        store.touch_target(target_id)  # One only taken for ended is back, and its decisions are kept.
         before = {item['id']: item for item in store.items_of(target_id)}
         with deciding:
             store.replace_items(target_id, [item.model_dump() for item in body.items])
@@ -178,7 +179,7 @@ def add(app: FastAPI, server: Server) -> None:
         store.end_target(target_id, key)
         hub.wake_target(target_id)  # A read still open ends with the session.
         server.badges_later(store.to_notify(target))
-        server.broadcast(store.target(target_id) or target, 'target', None)
+        server.announce_target(target_id)
         server.announce_queue(target_id)  # What could still be changed no longer can.
         return {'ended': True}
 

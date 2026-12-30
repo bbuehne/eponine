@@ -1282,8 +1282,11 @@ class Store:
 
     def replace_decided(self, target_id: str, decided: list[dict[str, Any]]) -> None:
         """Takes a target's decisions that can still be changed, whole, as
-        replace_items takes its queue."""
+        replace_items takes its queue. None are kept of a session that ended
+        (see forget_decided): its last list may come after its end."""
         with self._lock:
+            if self._db.execute('SELECT 1 FROM targets WHERE id = ? AND ended_at IS NOT NULL', (target_id,)).fetchone():
+                decided = []
             known = {row['id']: row for row in self._db.execute(
                 'SELECT id, revision, fingerprint FROM decided WHERE target_id = ?', (target_id,))}
             self._db.execute('BEGIN')
