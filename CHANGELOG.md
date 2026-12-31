@@ -12,6 +12,8 @@ version running, and `formats`, which changes whenever a message does.
 
 - When a session moves out of a shared project, whoever it was shared with is
   told at once: it leaves their list, and their app's badge no longer counts it.
+- Votes and comments given on files in the first moment after the page opens,
+  on a slow connection, are no longer lost by reloading it.
 
 ## 0.7.1 (2026-12-30)
 

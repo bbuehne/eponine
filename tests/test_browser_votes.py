@@ -116,6 +116,29 @@ def test_more_files_have_a_page_of_their_own_that_keeps_what_is_not_sent(both: B
     expect(page).not_to_have_title('Which screens?')
 
 
+def test_what_is_written_before_the_page_knows_who_is_signed_in_is_kept_too(both: Both, page: Any) -> None:  # noqa: F811
+    target, _ = ask(both, ['Title', 'Map', 'Inventory', 'Shop'], pictures=True, title='Which screens?', vote='each', comments=True)
+    asked: list[Any] = []
+
+    def answer(route: Any) -> None:
+        # The first asks whether an earlier sign-in still holds; the next,
+        # after signing in, for the name.
+        asked.append(route)
+        if len(asked) != 2:
+            route.continue_()
+
+    page.route('**/v1/me', answer)
+    sign_in(page, both, f'/docket?vote={target}/q1')
+    page.get_by_label('Comment on Map').fill('Labels too small')
+    assert len(asked) == 2 and page.locator('#who').inner_text() == '', 'the server has not said yet who this is'
+    asked[1].continue_()
+    expect(page.locator('#who')).to_contain_text('barry')
+    page.reload()
+    expect(page.get_by_label('Comment on Map')).to_have_value('Labels too small')
+    expect(page.locator('#who')).to_contain_text('barry')
+    assert len(asked) == 3, 'still signed in, it asks once, and knows before anything can be written'
+
+
 def test_a_link_opens_the_voting_page_and_back_does_not_return_to_it(both: Both, page: Any) -> None:  # noqa: F811
     target, _ = ask(both, ['A', 'B', 'C', 'D'], ['A', 'None'], vote='one')
     sign_in(page, both)

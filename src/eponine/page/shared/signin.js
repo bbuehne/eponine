@@ -88,7 +88,7 @@ async function signIn(key) {
 }
 
 // Signed in by password, or by a cookie still good from an earlier visit.
-async function withCookie() {
+async function withCookie(known) {
   session.key = null;
   session.signedIn = true;
   try {
@@ -98,13 +98,15 @@ async function withCookie() {
     return;
   }
   $('forget').textContent = 'Sign out';
-  opened();
+  opened(known);
 }
 
 // Who is signed in, and on which server: a person may have more than one.
-async function showWho() {
+// `known`: what the server said of them already, so nothing is on the page
+// before it knows whose it is.
+async function showWho(known) {
   try {
-    const me = await call('GET', '/v1/me', undefined, true);
+    const me = known || await call('GET', '/v1/me', undefined, true);
     if (!connected()) return;  // Signed out while it was on its way.
     session.me = asText(me.person);
     page.knowsWho();
@@ -115,10 +117,10 @@ async function showWho() {
   }
 }
 
-function opened() {
+function opened(known) {
   if (!connected()) return;
   session.signingReady = readySigning();
-  showWho();
+  showWho(known);
   $('signin').hidden = true;
   $('forget').hidden = false;
   $('nav').hidden = false;
@@ -237,6 +239,6 @@ export function startPage(given) {
   // A cookie from an earlier sign-in may still be good: ask who it is.
   session.signedIn = true;
   call('GET', '/v1/me', undefined, true)
-    .then(() => withCookie())
+    .then(me => withCookie(me))
     .catch(() => signInWithAccess());
 }

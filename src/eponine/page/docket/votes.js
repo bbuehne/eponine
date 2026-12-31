@@ -68,8 +68,14 @@ function save(key) {
   }
 }
 
-// Read once it is known who is signed in: someone else's are not theirs to see.
+// Once it is known who is signed in: someone else's are not theirs to see. What
+// they wrote before that had nobody to be kept for, and is kept now.
 export function recallVotes() {
+  readKept();
+  for (const key of drafts.keys()) save(key);
+}
+
+function readKept() {
   try {
     const kept = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (!kept) return;
