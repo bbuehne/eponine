@@ -5,7 +5,7 @@
 export declare const API: 1
 /** The fingerprint of these formats. The server reports its own at GET /v1/health: when the two differ,
  *  this copy is behind (or ahead of) the server, and should be copied again. */
-export declare const FORMATS: "98d168014541e50b"
+export declare const FORMATS: "9a7c9ca9c7c96450"
 
 /**
  * A native app's device token from Apple, as hex; `environment` is
@@ -1420,8 +1420,7 @@ export interface WatchedProjectIn {
 
 /**
  * Who may look at which of your projects' dockets. `session` is null
- * when nobody may, or the session is no longer known; the projects stay
- * chosen for the next.
+ * when nobody may; the projects stay chosen for the next.
  */
 export interface Watcher {
   session: WatchingSession | null
@@ -1454,6 +1453,7 @@ export interface WatchingSession {
   root: string
   machine: string
   endedAt: number | null
+  isKnown: boolean
 }
 
 /** Each event on the client stream, by name, and what its data holds. */

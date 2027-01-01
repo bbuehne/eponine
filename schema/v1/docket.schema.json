@@ -4,7 +4,7 @@
   "title": "Eponine messages, api 1",
   "description": "Every message Eponine takes and sends. Made from the server's own models by `python -m eponine.schema`: edit the models, not this file. A few rules are not here, as JSON Schema cannot say them: a tool's `content` and `meta` may nest at most 8 levels, the object itself being level 0 and any value inside it one level down; a number must be one JSON can carry; an id is listed once; and a date is a real one.",
   "x-api": 1,
-  "x-formats": "98d168014541e50b",
+  "x-formats": "9a7c9ca9c7c96450",
   "x-endpoints": [
     {
       "method": "POST",
@@ -5229,7 +5229,7 @@
     },
     "Watcher": {
       "additionalProperties": false,
-      "description": "Who may look at which of your projects' dockets. `session` is null\nwhen nobody may, or the session is no longer known; the projects stay\nchosen for the next.",
+      "description": "Who may look at which of your projects' dockets. `session` is null\nwhen nobody may; the projects stay chosen for the next.",
       "properties": {
         "session": {
           "anyOf": [
@@ -5313,6 +5313,10 @@
             }
           ],
           "title": "Endedat"
+        },
+        "isKnown": {
+          "title": "Isknown",
+          "type": "boolean"
         }
       },
       "required": [
@@ -5320,7 +5324,8 @@
         "name",
         "root",
         "machine",
-        "endedAt"
+        "endedAt",
+        "isKnown"
       ],
       "title": "WatchingSession",
       "type": "object"

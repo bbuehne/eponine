@@ -18,19 +18,20 @@ def add(app: FastAPI, server: Server) -> None:
     managing = server.managing
 
     def chosen(person_id: int) -> dict[str, Any]:
-        watcher = store.watcher_of(person_id)
-        target = None if watcher is None else store.target(watcher)
+        watcher = store.watcher(person_id)
+        target = None if watcher is None else store.target(watcher['id'])
+        session = target or watcher
         return {
-            'session': None if target is None else {
-                'id': target['id'], 'name': target['name'], 'root': target['root'], 'machine': target['machine'],
-                'endedAt': target['ended_at']},
+            'session': None if session is None else {
+                **{name: session[name] for name in ('id', 'name', 'root', 'machine')},
+                'endedAt': None if target is None else target['ended_at'], 'isKnown': target is not None},
             'projects': [{'name': server.project_name_of(row['root']), 'machine': row['machine'], 'root': row['root']}
                          for row in store.watched_by(person_id)]}
 
-    def choose(key: Key, target_id: str | None, projects: list[tuple[str, str]]) -> dict[str, Any]:
+    def choose(key: Key, session: Any, projects: list[tuple[str, str]]) -> dict[str, Any]:
         before = store.watcher_of(key.person_id)
-        store.set_watcher(key, target_id, projects)
-        for one in {before, target_id} - {None}:
+        store.set_watcher(key, session, projects)
+        for one in {before, store.watcher_of(key.person_id)} - {None}:
             server.wake_watcher(one)
         return chosen(key.person_id)
 
@@ -40,9 +41,13 @@ def add(app: FastAPI, server: Server) -> None:
 
     @app.put('/v1/watcher', response_model=Watcher)
     def set_watcher(body: WatcherIn, key: Annotated[Key, Depends(managing)]) -> dict[str, Any]:
-        target = server.owned_target(body.session, key)
-        if target['ended_at'] is not None and target['id'] != store.watcher_of(key.person_id):
-            raise HTTPException(409, 'that session has ended: choose one that is running')
+        session = store.watcher(key.person_id)
+        if session is None or session['id'] != body.session or store.target(body.session) is not None:
+            # Chosen anew, or still known: as it is now.
+            is_chosen = session is not None and session['id'] == body.session
+            session = server.owned_target(body.session, key)
+            if session['ended_at'] is not None and not is_chosen:
+                raise HTTPException(409, 'that session has ended: choose one that is running')
         # Only what is theirs: a project of one of their sessions, or one
         # chosen before whose sessions are gone. Each once, as first stored.
         mine = [(row['machine'], row['root']) for row in store.watched_by(key.person_id)]
@@ -54,7 +59,7 @@ def add(app: FastAPI, server: Server) -> None:
                 raise HTTPException(404, 'no project of yours with that root on that machine')
             if known not in projects:
                 projects.append(known)
-        return choose(key, target['id'], projects)
+        return choose(key, session, projects)
 
     @app.delete('/v1/watcher', response_model=Watcher)
     def remove_watcher(key: Annotated[Key, Depends(managing)]) -> dict[str, Any]:

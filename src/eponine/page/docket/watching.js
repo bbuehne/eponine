@@ -35,7 +35,7 @@ function draw(chosen, words = '') {
   // A session takes the name of whatever it works in: the folder it was
   // opened in tells it apart.
   const nameOf = one => [asText(one.name), `opened in ${asText(one.root)}`, asText(one.machine),
-    one.endedAt ? 'ended' : one.lastSeen ? ago(one.lastSeen) : null].filter(Boolean).join(' · ');
+    one.isKnown === false ? 'not running for some time' : one.endedAt ? 'ended' : one.lastSeen ? ago(one.lastSeen) : null].filter(Boolean).join(' · ');
   const known = groupByProject(mine).map(({ label, machine, root }) => ({ label, machine, root }));
   const projects = [...known, ...chosen.projects.filter(one => !known.some(other => sameProject(one, other)))
     .map(one => ({ ...one, label: `${asText(one.name)} (${asText(one.machine)})` }))];

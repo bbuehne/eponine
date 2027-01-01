@@ -598,25 +598,31 @@ class Store:
 
     # -- one session that may look at other projects' dockets ------------------------
 
+    def watcher(self, owner_id: int) -> sqlite3.Row | None:
+        """The session a person lets look, as it was when they chose it."""
+        return self._one('SELECT target_id AS id, name, root, machine FROM watchers WHERE owner_id = ?', (owner_id,))
+
     def watcher_of(self, owner_id: int) -> str | None:
         """The id of the session a person lets look, if they chose one."""
-        row = self._one('SELECT target_id FROM watchers WHERE owner_id = ?', (owner_id,))
-        return None if row is None else row['target_id']
+        row = self.watcher(owner_id)
+        return None if row is None else row['id']
 
     def watched_by(self, owner_id: int) -> list[sqlite3.Row]:
         return self._all('SELECT machine, root FROM watched_projects WHERE owner_id = ? ORDER BY root, machine', (owner_id,))
 
-    def set_watcher(self, key: Key, target_id: str | None, projects: list[tuple[str, str]]) -> None:
+    def set_watcher(self, key: Key, session: sqlite3.Row | None, projects: list[tuple[str, str]]) -> None:
         """Who may look, and at what, in place of what was chosen before. With
         no session, nobody may, and the projects stay chosen for the next."""
+        target_id = None if session is None else session['id']
         with self._lock:
             self._db.execute('BEGIN')
             try:
                 self._db.execute('DELETE FROM watchers WHERE owner_id = ?', (key.person_id,))
                 self._db.execute('DELETE FROM watched_projects WHERE owner_id = ?', (key.person_id,))
-                if target_id is not None:
-                    self._db.execute('INSERT INTO watchers (owner_id, target_id, chosen_at) VALUES (?, ?, ?)',
-                                     (key.person_id, target_id, self.now()))
+                if session is not None:
+                    self._db.execute('INSERT INTO watchers (owner_id, target_id, name, root, machine, chosen_at)'
+                                     ' VALUES (?, ?, ?, ?, ?, ?)', (key.person_id, target_id, session['name'],
+                                                                    session['root'], session['machine'], self.now()))
                 self._db.executemany('INSERT INTO watched_projects (owner_id, machine, root) VALUES (?, ?, ?)',
                                      [(key.person_id, machine, root) for machine, root in projects])
                 self._db.execute('COMMIT')

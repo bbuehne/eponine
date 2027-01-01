@@ -145,6 +145,34 @@ def test_a_session_that_ended_can_keep_its_place_and_cannot_be_given_it(world: W
     assert look(world, lead)['projects'][0]['sessions'] == [], 'one that ended has nothing waiting'
 
 
+def test_one_long_gone_is_still_named_can_be_ended_and_has_its_place_back_if_resumed(world: World) -> None:  # noqa: F811
+    lead, shelf = connect(world, 'lead'), connect(world, 'shelf')
+    let(world, lead, 'shelf')
+    world.http.post(f'/v1/targets/{lead}/end', headers=world.as_('session')).raise_for_status()
+    store: Store = world.http.app.state.store  # type: ignore[attr-defined]
+    world.clock.advance(400 * 86400)
+    store.purge()
+    assert store.target(lead) is None
+    told = world.http.get('/v1/watcher', headers=world.as_('phone')).json()['session']
+    assert (told['id'], told['name'], told['isKnown'], told['endedAt']) == (lead, 'lead', False, None)
+    connect(world, 'shelf')
+    assert let(world, lead, 'shelf').status_code == 200, 'its projects can still be changed'
+    assert connect(world, 'lead') == lead and look(world, lead)['mark'] is not None
+    assert world.http.delete('/v1/watcher', headers=world.as_('phone')).json()['session'] is None
+    assert look(world, lead) == NOTHING
+
+
+def test_one_that_may_not_look_yet_hears_at_once_when_it_may(world: World) -> None:  # noqa: F811
+    lead, _ = connect(world, 'lead'), connect(world, 'shelf')
+    for _ in range(2):  # Also when it was given before, and taken back.
+        after, took = woken_by(world, lead, lambda: let(world, lead, 'shelf'), '')
+        assert after['dockets'] == look(world, lead)['mark'] is not None and took < 2
+        world.http.delete('/v1/watcher', headers=world.as_('phone')).raise_for_status()
+    began = time.monotonic()
+    answer = read(world, lead, '', wait=1)
+    assert answer['dockets'] is None and 'dockets' in answer and time.monotonic() - began > 0.8, 'no reason to hurry'
+
+
 def test_a_session_that_moves_is_seen_where_it_is(world: World) -> None:  # noqa: F811
     lead, shelf = connect(world, 'lead'), connect(world, 'shelf')
     send_queue(world, shelf, question())

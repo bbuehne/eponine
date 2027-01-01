@@ -1020,6 +1020,9 @@ class WatchingSession(Strict):
     root: str
     machine: str
     endedAt: float | None
+    #: False once the server has forgotten it, some time after it ended; `name`
+    #: is then what it was called when it was chosen. Resumed, it may look again.
+    isKnown: bool
 
 
 class WatchedProject(Strict):
@@ -1030,8 +1033,7 @@ class WatchedProject(Strict):
 
 class Watcher(Strict):
     """Who may look at which of your projects' dockets. `session` is null
-    when nobody may, or the session is no longer known; the projects stay
-    chosen for the next."""
+    when nobody may; the projects stay chosen for the next."""
 
     session: WatchingSession | None
     projects: list[WatchedProject]

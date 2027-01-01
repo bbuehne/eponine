@@ -379,11 +379,15 @@ def add_decided(db: sqlite3.Connection) -> None:
 
 def add_watcher(db: sqlite3.Connection) -> None:
     """The one session a person lets look at their projects' dockets, and the
-    projects. The session isn't tied to its row: the projects stay chosen when
-    it is long gone, for the next to be put in its place."""
+    projects. The session isn't tied to its row, which goes some time after it
+    ends: resumed later it has the same id, and may look again. So what it was
+    called is kept here, for its owner to see who that is, and to end it."""
     db.execute("""CREATE TABLE watchers (
   owner_id INTEGER PRIMARY KEY REFERENCES people(id),
   target_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  root TEXT NOT NULL,
+  machine TEXT NOT NULL,
   chosen_at REAL NOT NULL
 )""")
     db.execute("""CREATE TABLE watched_projects (
