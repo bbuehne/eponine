@@ -168,7 +168,7 @@ def test_a_person_signs_in_answers_and_the_session_gets_a_signed_answer(page, li
     option(page, 'Spaces').click()
     note(page, 'You: Spaces').wait_for()
 
-    answer = take(live, target)[0]
+    answer = taken(live, target, 1)[0]
     assert answer['body']['choices'] == ['Spaces']
     assert answer['signature'] is not None, 'the page signs what it sends'
     assert verifies(answer['signerKey'], answer['signed'], answer['signature']['value'])
@@ -273,7 +273,7 @@ def test_one_answer_at_a_time_and_the_header_says_whose_docket(page, live: Live)
     page.locator('.item-row', has_text='Tabs or spaces?').click()
     page.get_by_text('Waiting for the session').wait_for()
     assert option(page, 'Tabs').count() == 0
-    assert len(take(live, target)) == 1
+    assert len(taken(live, target, 1)) == 1
 
 
 def test_an_answer_held_until_its_device_is_trusted_says_so_and_can_be_withdrawn(page, live: Live) -> None:
@@ -282,7 +282,7 @@ def test_an_answer_held_until_its_device_is_trusted_says_so_and_can_be_withdrawn
     page.locator('.item-row', has_text='Tabs or spaces?').click()
     option(page, 'Spaces').click()
     note(page, 'You: Spaces').wait_for()
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     with httpx2.Client(base_url=live.url, headers=live.as_session()) as http:
         http.post(f"/v1/targets/{target}/responses/{given['id']}/outcome",
                   json={'accepted': False, 'waiting': 'trust'}).raise_for_status()
@@ -299,7 +299,7 @@ def test_what_became_of_an_answer_while_the_page_was_away_is_learned_on_its_retu
     page.locator('.item-row', has_text='Tabs or spaces?').click()
     option(page, 'Spaces').click()
     note(page, 'With the session').or_(note(page, 'You: Spaces')).first.wait_for()
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     note(page, 'With the session').wait_for()
     live.server.config.app.state.hub.read_again(live.store.person_by_name('barry')['id'])
     page.get_by_text('Reconnecting').wait_for()
@@ -550,7 +550,7 @@ def test_an_answer_given_at_once_waits_to_be_signed(page, live: Live) -> None:
     assert held and take(live, target) == [], 'not sent unsigned while the key is on its way'
     held[0].continue_()
     note(page, 'You: Spaces').wait_for()
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     assert given['signature'] is not None
 
 
@@ -570,7 +570,7 @@ def test_a_server_that_goes_away_and_comes_back(page, live: Live) -> None:
     page.get_by_text('Live', exact=True).wait_for()
     option(page, 'Spaces').click()
     note(page, 'You: Spaces').wait_for()
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     assert given['body']['choices'] == ['Spaces'], 'sent once'
 
 

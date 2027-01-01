@@ -13,7 +13,7 @@ import pytest
 pytest.importorskip('playwright')
 
 from playwright.sync_api import expect  # noqa: E402
-from test_browser import PASSWORD, Live, live, option, question, sign_in, take  # noqa: E402, F401
+from test_browser import PASSWORD, Live, live, option, question, sign_in, take, taken  # noqa: E402, F401
 
 from eponine.signing import asked_digest  # noqa: E402
 
@@ -67,7 +67,7 @@ def test_an_answer_is_changed_from_the_folded_list_and_signed_for_its_session(pa
     option(page, 'Spaces').click()
     expect(page.locator('.note', has_text='Spaces')).to_be_visible()
 
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     assert (given['action'], given['item'], given['body']['choices']) == ('change', 'q1', ['Spaces'])
     assert signed_words(given)['origin'] == ORIGIN
     assert signed_words(given)['asked'] == asked_digest(decision())
@@ -88,7 +88,7 @@ def test_own_words_change_an_answer_and_nothing_written_sends_nothing(page: Any,
     page.get_by_label('Your new answer').fill('Neither.')
     page.get_by_role('button', name='Send the new answer').click()
     expect(page.locator('.note', has_text='Neither.')).to_be_visible()
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     assert given['body']['text'] == 'Neither.' and given['body']['choices'] == []
 
 
@@ -111,7 +111,7 @@ def test_a_question_is_dismissed_and_can_be_answered_after_all(page: Any, live: 
     page.locator('.item-row', has_text='Tabs or spaces?').click()
     page.locator('.item').get_by_role('button', name='Dismiss').click()
     expect(page.locator('.note', has_text='Dismissed, without an answer')).to_be_visible()
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     assert given['action'] == 'decline' and signed_words(given)['origin'] == ORIGIN
     outcome(live, target, given['id'], accepted=True)
     send(live, target, decided=(decision(choice=None),))
@@ -119,7 +119,7 @@ def test_a_question_is_dismissed_and_can_be_answered_after_all(page: Any, live: 
     expect(page.locator('.item')).to_contain_text('You dismissed this.')
     option(page, 'Tabs').click()
     expect(page.locator('.note', has_text='Tabs')).to_be_visible()
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     assert (given['action'], given['body']['choices']) == ('change', ['Tabs'])
 
 
@@ -171,7 +171,7 @@ def test_someone_elses_change_waits_for_the_owner_who_sends_it_on(page: Any, liv
     expect(theirs.get_by_role('button', name='Dismiss')).to_have_count(0)
     option(theirs, 'Tabs').click()
     expect(theirs.locator('.note', has_text='Tabs')).to_be_visible()
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     outcome(live, target, given['id'], accepted=True)
     send(live, target, decided=({**decision(), 'fromResponse': given['id']},))
     open_answered(theirs)
@@ -185,5 +185,5 @@ def test_someone_elses_change_waits_for_the_owner_who_sends_it_on(page: Any, liv
     assert take(live, target) == []
     page.get_by_role('button', name='Send the change').click()
     expect(page.get_by_role('button', name='Send the change')).to_have_count(0)
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     assert (given['action'], given['body']['choices'], signed_words(given)['origin']) == ('change', ['Spaces'], ORIGIN)

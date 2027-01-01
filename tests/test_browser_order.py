@@ -9,7 +9,7 @@ pytest.importorskip('playwright')
 
 from playwright.sync_api import expect  # noqa: E402
 
-from test_browser import Live, live, question, settings, sign_in, take  # noqa: E402, F401
+from test_browser import Live, live, question, settings, sign_in, taken  # noqa: E402, F401
 
 NOW = 1_770_000_000_000
 MINUTE = 60_000
@@ -98,7 +98,7 @@ def test_what_claude_would_pick_is_marked_and_can_be_used(page, live: Live) -> N
     expect(page.locator('.option.recommended')).to_contain_text('It is short.')
     page.locator('.option.recommended').click()
     page.locator('.item-row', has_text='You: Neither: call it Fern').wait_for()
-    body = take(live, target)[0]['body']
+    body = taken(live, target, 1)[0]['body']
     assert (body['text'], body['choices']) == ('Neither: call it Fern', [])
 
 

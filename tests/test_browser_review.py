@@ -241,7 +241,7 @@ def test_a_stream_gone_silent_is_not_called_live(page, live: Live) -> None:  # n
     # The reply to an answer is taken at its word, though the stream says nothing.
     option(page, 'Spaces').click()
     note(page, 'You: Spaces').wait_for()
-    assert len(take(live, target)) == 1
+    assert len(taken(live, target, 1)) == 1
     page.evaluate('window.stalled = false')
     page.clock.run_for(61_000)
     page.get_by_text('Reconnecting').wait_for()
@@ -278,7 +278,7 @@ def test_a_choice_that_was_taken_away_is_not_sent(page, live: Live) -> None:  # 
     option(page, 'Archive').click()
     page.get_by_role('button', name='Send', exact=True).click()
     note(page, 'You: Archive').wait_for()
-    assert take(live, target)[0]['body']['choices'] == ['Archive']
+    assert taken(live, target, 1)[0]['body']['choices'] == ['Archive']
 
 
 def test_words_for_one_question_never_show_under_the_next_of_its_name(page, live: Live) -> None:  # noqa: F811
@@ -354,7 +354,7 @@ def test_words_written_while_an_answer_is_on_its_way_are_kept(page, live: Live) 
     box.press_sequentially(' and more')
     held[0].continue_()
     note(page, 'You: first').wait_for()
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     with httpx2.Client(base_url=live.url, headers=live.as_session()) as http:
         http.post(f"/v1/targets/{target}/responses/{given['id']}/outcome", json={'accepted': True}).raise_for_status()
     expect(box).to_have_value('first and more')
@@ -420,7 +420,7 @@ def test_a_saved_answer_of_a_group_says_so_and_leads_to_the_rest(page, live: Liv
     page.locator('.item-row', has_text='part 3?').click()
     option(page, 'Tabs').click()
     expect(page.locator('#reading h2')).to_have_text('Which voice for part 1?')
-    [given] = take(live, target)
+    [given] = taken(live, target, 1)
     with httpx2.Client(base_url=live.url, headers=live.as_session()) as http:
         http.post(f"/v1/targets/{target}/responses/{given['id']}/outcome", json={'accepted': True, 'outcome': 'held'}).raise_for_status()
     queued(one(1), one(2), one(3, heldAnswer='Tabs'), *besides)
