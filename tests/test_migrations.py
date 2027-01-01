@@ -23,8 +23,15 @@ def first_database(path: Path) -> Path:
     return path
 
 
+def before_watcher(db: sqlite3.Connection) -> None:
+    """Takes back change 8, to stand for a database from before it."""
+    for table in ('watchers', 'watched_projects'):
+        db.execute(f'DROP TABLE {table}')
+
+
 def before_everything(db: sqlite3.Connection) -> None:
-    """Takes back change 7, to stand for a database from before it."""
+    """Takes back changes 8 and 7, to stand for a database from before them."""
+    before_watcher(db)
     db.execute('ALTER TABLE shares DROP COLUMN everything')
 
 

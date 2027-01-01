@@ -4,6 +4,7 @@ import { loadAll } from './live.js';
 import { showProject } from './projects.js';
 import { drawDiscord, loadStakeholder } from './stakeholders.js';
 import { render, state } from './state.js';
+import { watchedLine } from './watching.js';
 import { loadWhom } from './whom.js';
 
 // Mutes a project shared with you: its items still show here, but notify none
@@ -136,8 +137,9 @@ async function fillSharing(box, project) {
     keeps(box2, () => ({ approveEach: !box2.checked }));
     keeps(box3, () => ({ showNewPages: box3.checked }));
   }
+  const watched = await watchedLine(project);
   fill(box,
-    el('h3', { text: 'Shared with' }), list, form, error, session ? approval : null, session ? looking : null, session ? discord : null,
+    el('h3', { text: 'Shared with' }), list, form, error, watched, session ? approval : null, session ? looking : null, session ? discord : null,
     el('p', { class: 'hint', text: 'They see this project\'s questions and tasks, not your machine or folders. An answer from them is a prompt to your Claude: it waits for your OK unless you let it straight through.' }),
   );
 }

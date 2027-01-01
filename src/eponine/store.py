@@ -596,6 +596,36 @@ class Store:
                     'SELECT person_id FROM team_members WHERE team_id = ?', (share['team_id'],)))
         return sorted(people)
 
+    # -- one session that may look at other projects' dockets ------------------------
+
+    def watcher_of(self, owner_id: int) -> str | None:
+        """The id of the session a person lets look, if they chose one."""
+        row = self._one('SELECT target_id FROM watchers WHERE owner_id = ?', (owner_id,))
+        return None if row is None else row['target_id']
+
+    def watched_by(self, owner_id: int) -> list[sqlite3.Row]:
+        return self._all('SELECT machine, root FROM watched_projects WHERE owner_id = ? ORDER BY root, machine', (owner_id,))
+
+    def set_watcher(self, key: Key, target_id: str | None, projects: list[tuple[str, str]]) -> None:
+        """Who may look, and at what, in place of what was chosen before. With
+        no session, nobody may, and the projects stay chosen for the next."""
+        with self._lock:
+            self._db.execute('BEGIN')
+            try:
+                self._db.execute('DELETE FROM watchers WHERE owner_id = ?', (key.person_id,))
+                self._db.execute('DELETE FROM watched_projects WHERE owner_id = ?', (key.person_id,))
+                if target_id is not None:
+                    self._db.execute('INSERT INTO watchers (owner_id, target_id, chosen_at) VALUES (?, ?, ?)',
+                                     (key.person_id, target_id, self.now()))
+                self._db.executemany('INSERT INTO watched_projects (owner_id, machine, root) VALUES (?, ?, ?)',
+                                     [(key.person_id, machine, root) for machine, root in projects])
+                self._db.execute('COMMIT')
+            except BaseException:
+                self._db.execute('ROLLBACK')
+                raise
+        self.audit('watcher.set', person_id=key.person_id, key_id=key.id, target_id=target_id,
+                   detail={'projects': [list(one) for one in projects]})
+
     # -- stakeholder questions: what to build, for the people who decide it -------
     #
     # A stakeholder question belongs to a project (its owner, machine and root),

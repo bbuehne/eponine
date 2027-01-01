@@ -1,5 +1,7 @@
 """What the calls share."""
 
+import hashlib
+import json
 import threading
 import time
 from collections import defaultdict
@@ -25,6 +27,12 @@ RATE_PER_MINUTE = 240
 #: Calls allowed per address per minute to what needs no key: signing in,
 #: and a machine starting or polling a device code.
 OPEN_PER_MINUTE = 30
+
+
+def watching(target_id: str) -> str:
+    """The name a session listens by for what it may see of other dockets,
+    beside its own id: only one that asks for that is woken by it."""
+    return f'{target_id}/dockets'
 
 
 @dataclass
@@ -64,6 +72,9 @@ class Server:
         # answers, or an answer and a new queue, can't each miss the other.
         self.deciding = threading.RLock()
         self.announcing = threading.Lock()
+        # What each session that may look at other dockets was last woken for.
+        self.marks: dict[str, str | None] = {}
+        self.marking = threading.Lock()
         spent: dict[int, list[float]] = defaultdict(list)
         knocks: dict[str, list[float]] = defaultdict(list)
 
@@ -202,9 +213,64 @@ class Server:
     def project_name_of(self, root: str) -> str:
         return project_name(root)
 
+    def dockets_for(self, target: Any) -> dict[str, Any]:
+        """What a session may see of its owner's other dockets: nothing, unless
+        it is the one they chose."""
+        owner = target['person_id']
+        if self.store.watcher_of(owner) != target['id']:
+            return {'mark': None, 'projects': []}
+        running = [one for one in self.store.targets_of(owner) if one['ended_at'] is None and one['id'] != target['id']]
+        running.sort(key=lambda one: one['id'])  # Not as last seen: the mark must not follow that.
+        projects = []
+        for row in self.store.watched_by(owner):
+            projects.append({
+                'name': self.project_name_of(row['root']), 'machine': row['machine'], 'root': row['root'],
+                'sessions': [self.docket_of(one) for one in running
+                             if one['machine'] == row['machine'] and same_project(project_of(one), row['root'])]})
+        seen = [{**project, 'sessions': [{**one, 'lastSeen': None} for one in project['sessions']]} for project in projects]
+        return {'mark': hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:16], 'projects': projects}
+
+    def docket_of(self, target: Any) -> dict[str, Any]:
+        """A session's docket, to be read by another. Files are only named: a
+        link to one is its owner's to open."""
+        def without_links(content: dict[str, Any]) -> dict[str, Any]:
+            if 'files' not in content:
+                return content
+            files = content['files']
+            items = files.get('items') if isinstance(files, dict) else None
+            return {**content, 'files': [str(one.get('label') or '') for one in items or [] if isinstance(one, dict)]}
+
+        def answer_to(item_id: str) -> str | None:
+            response = self.store.unsettled_response_for(target['id'], item_id)
+            return None if response is None else response['state']
+
+        return {
+            'id': target['id'], 'name': target['name'], 'lastSeen': target['last_seen'],
+            'items': [{**{name: item[name] for name in ('id', 'kind', 'title', 'status', 'meta', 'revision')},
+                       'content': without_links(item['content']), 'answer': answer_to(item['id'])}
+                      for item in self.store.items_of(target['id'])],
+            'decided': [{**{name: one[name] for name in ('id', 'kind', 'title', 'decidedAt', 'person')},
+                         'content': without_links(one['content'])} for one in self.store.decided_of(target['id'])]}
+
+    def wake_watcher(self, target_id: str | None) -> None:
+        """What a session may see of other dockets has changed. It is woken only
+        if it said it wants to hear of that (see Responses.dockets)."""
+        target = None if target_id is None else self.store.target(target_id)
+        if target is None or target['ended_at'] is not None:
+            return
+        with self.marking:
+            # Much is told of that it can't see: that is no reason to wake it.
+            mark = self.dockets_for(target)['mark']
+            if target['id'] in self.marks and self.marks[target['id']] == mark:
+                return
+            self.marks[target['id']] = mark
+        self.hub.wake_target(watching(target['id']))
+
     def broadcast(self, target: Any, event: str, data: Any) -> None:
         """An event about a target, to everyone who may see it, each with the
-        target as they may see it."""
+        target as they may see it; and the session that may look at its
+        owner's dockets hears that there is something new."""
+        self.wake_watcher(self.store.watcher_of(target['person_id']))
         for person_id in self.store.audience_of(target):
             access = self.store.access_to(target, person_id)
             if access is None:

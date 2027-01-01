@@ -377,6 +377,23 @@ def add_decided(db: sqlite3.Connection) -> None:
 )""")
 
 
+def add_watcher(db: sqlite3.Connection) -> None:
+    """The one session a person lets look at their projects' dockets, and the
+    projects. The session isn't tied to its row: the projects stay chosen when
+    it is long gone, for the next to be put in its place."""
+    db.execute("""CREATE TABLE watchers (
+  owner_id INTEGER PRIMARY KEY REFERENCES people(id),
+  target_id TEXT NOT NULL,
+  chosen_at REAL NOT NULL
+)""")
+    db.execute("""CREATE TABLE watched_projects (
+  owner_id INTEGER NOT NULL REFERENCES people(id),
+  machine TEXT NOT NULL,
+  root TEXT NOT NULL,
+  PRIMARY KEY (owner_id, machine, root)
+)""")
+
+
 #: Each change, in order: a database's number is how many it has had.
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     as_first_numbered,
@@ -386,6 +403,7 @@ MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     add_uploads,
     add_decided,
     add_share_of_everything,
+    add_watcher,
 )
 
 

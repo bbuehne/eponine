@@ -71,12 +71,13 @@ class Hub:
     # -- targets waiting for responses -----------------------------------------------
 
     @contextmanager
-    def listening(self, target_id: str) -> Iterator[Callable[[float], Awaitable[None]]]:
-        """Listens for a target from now on, and gives a way to wait for it to
-        be woken. Look for what there is inside this, then wait: something
+    def listening(self, *names: str) -> Iterator[Callable[[float], Awaitable[None]]]:
+        """Listens for a target from now on, by each of these names, and gives
+        a way to wait for it to be woken by any. Look for what there is inside this, then wait: something
         that comes between the two still ends the wait."""
         waiter = (asyncio.get_running_loop(), asyncio.Event())
-        self._add(self._targets, target_id, waiter)
+        for name in names:
+            self._add(self._targets, name, waiter)
 
         async def woken(seconds: float) -> None:
             try:
@@ -87,7 +88,8 @@ class Hub:
         try:
             yield woken
         finally:
-            self._discard(self._targets, target_id, waiter)
+            for name in names:
+                self._discard(self._targets, name, waiter)
 
     def wake_target(self, target_id: str) -> None:
         self._tell(self._targets, target_id, asyncio.Event.set)

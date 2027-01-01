@@ -22,6 +22,7 @@ import { tidyStakeholder } from './stakeholders.js';
 import { drawWith, forget, keyOf, render, state, unsettled } from './state.js';
 import { forgetSending } from './uploads.js';
 import { dropVotes, hideVotes, readVoteFromAddress, recallVotes } from './votes.js';
+import { showWatching } from './watching.js';
 
 const wide = matchMedia('(min-width: 60rem)');
 let listed = [];     // the entries as they are listed, for J and K
@@ -66,6 +67,7 @@ function draw() {
   shownKey = isOne && entry ? entry.key : null;
   $('empty').hidden = !isOne || Boolean(entry);
   $('settings').hidden = view.panel !== 'settings' || at !== 'panel';
+  showWatching(!$('settings').hidden);
   $('project-head').hidden = view.panel !== 'project' || at !== 'panel';
   $('open-settings').setAttribute('aria-pressed', String(at === 'panel' && view.panel === 'settings'));
   drawTop(at, entries, projects);
@@ -124,6 +126,8 @@ function closed() {
   forgetFiles();
   forgetSending();
   hideVotes();
+  showWatching(false);
+  $('watching-form').replaceChildren();
   shownKey = null;
   listed = [];
   document.body.dataset.at = 'out';
@@ -132,7 +136,7 @@ function closed() {
   $('narrowed-to').textContent = '';
   for (const id of ['voting', 'sessions', 'reading', 'project-head', 'project-chips', 'about-project', 'views', 'toast', 'marks']) $(id).replaceChildren();
   delete $('toast').dataset.words;
-  for (const id of ['voting', 'reading', 'project-head', 'settings', 'no-match', 'empty', 'notify', 'narrowed', 'about-project', 'projects', 'toast']) $(id).hidden = true;
+  for (const id of ['voting', 'reading', 'project-head', 'settings', 'watching', 'no-match', 'empty', 'notify', 'narrowed', 'about-project', 'projects', 'toast']) $(id).hidden = true;
 }
 
 const changed = change => { change(); saveView(); render(); };

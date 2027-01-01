@@ -6,6 +6,15 @@ calls under `/v1/` keep working for existing clients throughout: a field may be
 added, never removed or given another meaning. `GET /v1/health` gives the
 version running, and `formats`, which changes whenever a message does.
 
+## Unreleased
+
+### Added
+
+- One session may look at other projects' dockets, for a session that
+  coordinates the rest. In the docket page's settings, choose the session and
+  tick the projects: it sees what waits there and the recent answers, and can't
+  answer. The tool it runs in has to support it.
+
 ## 0.7.2 (2027-01-01)
 
 ### Fixed

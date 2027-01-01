@@ -151,6 +151,9 @@ ol.steps li { display: flex; gap: 0.9rem; align-items: flex-start; padding: 0.7r
 .sharing { margin: 0.5rem 0 1rem; }
 .share-list { list-style: none; padding: 0; margin: 0 0 1rem; }
 .share-list li { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.watched { border: 0; padding: 0; margin: 0.8rem 0; max-height: 40vh; overflow-y: auto; }
+.watched .check { margin: 0.35rem 0; }
+#watching select { max-width: 100%; }
 .share-form { display: grid; gap: 0.5rem; justify-items: start; }
 .share-form .check { margin: 0.15rem 0; }
 .adding input { flex: 1 1 12rem; width: auto; }

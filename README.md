@@ -347,6 +347,17 @@ addresses are taken. The webhook is never shown back. To mention someone,
 give them their Discord user id: `eponine person discord NAME ID` (in
 Discord, with Developer Mode on, right-click them and Copy User ID).
 
+## A session that looks after the others
+
+If you keep one session to coordinate the rest, you can let it look at their
+dockets: in the docket page's settings, choose the session and tick the
+projects. It then sees what waits in those projects and the recent answers
+there, as far as the tool it runs in supports that (`takes` in
+`GET /v1/health` lists `dockets` where the server does). It can't answer, and
+what it reads approves nothing: an answer you gave another session was given
+to that session. Only your own projects can be ticked, one started later is
+not, and each project's own page says who may look and can end it.
+
 ## The API, in brief
 
 Every call but `GET /v1/health`, signing in, and a machine's device-code calls
@@ -360,6 +371,7 @@ takes a key: `Authorization: Bearer <key>`, or the docket page's cookie.
 | Target | `POST /v1/targets/{id}/responses/{rid}/outcome` | Accepted, or rejected with a reason; or `waiting: trust`: the session holds it until its person trusts the device that signed it. A held response stays open, is offered again when the session reconnects, and can be withdrawn. |
 | Target | `POST /v1/targets/{id}/decisions/seen` | The session has these stakeholder decisions (`ids`). Until it says so, each is offered again after two minutes, so a dropped connection can't lose one; go by its id. |
 | Target | `POST /v1/targets/{id}/end` | The session ended. |
+| Target | `GET /v1/targets/{id}/dockets` | What waits in the other projects its owner lets it look at, and the decisions still listed there, by project and session. Files are only named. `mark` changes whenever anything there does (but `lastSeen`), and is null when it may not look. The reply to connecting and to reading responses carries the mark as `dockets`; reading with `&dockets=MARK`, the one the session knows (empty for none), answers at once when it is another, and ends a held read when it changes. To follow one item, keep its session, id and `revision` and compare. |
 | Target | `GET /v1/devices` | The signing devices whose answers may reach the key's sessions (its person's, and those of anyone a share lets answer), so a session can trust one before any answer comes. |
 | Client | `GET /v1/targets` | The person's targets, each with its items. |
 | Client | `GET /v1/events` | A stream of `target`, `queue`, `response` and `stakeholder` events. It ends when its key is revoked or expires, and when what the person may see changes (a share or team they are in): connect again and read everything afresh, as after any gap. |
@@ -381,6 +393,7 @@ takes a key: `Authorization: Bearer <key>`, or the docket page's cookie.
 | Client | `GET`, `PUT /v1/targets/{id}/stakeholder-settings` | The owner's standing approval for the project (`approveEach`), whether a new page made by a tool waits for them all the same (`showNewPages`), its Discord channel webhook (`discordWebhook`, empty to remove; never sent back, only whether one is set), and its stakeholders, with those a notice can't mention. Needs `see` and `answer`. |
 | Client | `PUT /v1/targets/{id}/mute` | Mute (`muted: true`) or unmute notifications from the project a shared target belongs to, every session of it. A shared target says `muted`. Needs `see`. |
 | Client | `GET /v1/shares`, `POST /v1/shares`, `POST /v1/shares/{id}/remove` | Shares made and shares received; share a project (by machine and root), or all of them (`everything`), with a person or a team, to see or to answer, optionally straight through; remove one, or leave one made to you. Needs `see` and `answer`. |
+| Client | `GET`, `PUT`, `DELETE /v1/watcher` | The one session that may look at other dockets of yours (`session`, a target's id) and at which projects (`projects`, by machine and root): `PUT` takes the place of what was chosen before. `DELETE` ends it, and keeps the projects for the next. Needs `see` and `answer`. |
 | Client | `GET /v1/teams`, `PUT /v1/teams/{id}/members`, `POST /v1/teams/{id}/members/remove`, `PUT /v1/teams/{id}/retention` | The person's teams; an admin adds, removes and promotes members and sets the default retention; anyone may leave. Needs `see` and `answer`. |
 | Browser | `GET /v1/signin/methods` | Which sign-ins this server offers: password, Cloudflare Access, an OpenID Connect provider by name. |
 | Browser | `GET /v1/signin/oidc` | Off to the provider to sign in; it comes back to `/v1/signin/oidc/callback`, then the docket, showing the `project`, `vote` or item (`about`) asked for, or the page `to` names: `connect` (with its `code`) or `keys`. |

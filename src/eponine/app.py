@@ -28,7 +28,7 @@ from .oidc import OidcProvider
 from .push import Pusher
 from .store import Store
 from .api import (
-    answers, clients, files as file_calls, issue_lists, keys, machines, notifications, pages, sessions, sharing, signin, stakeholders, teams,
+    answers, clients, dockets, files as file_calls, issue_lists, keys, machines, notifications, pages, sessions, sharing, signin, stakeholders, teams,
     uploads,
 )
 from .api.server import Server
@@ -44,11 +44,11 @@ log = logging.getLogger(__name__)
 MAX_BODY = 1024 * 1024
 PURGE_EVERY = 3600.0
 #: What a session may send that an older server refuses: see Health.takes.
-TAKES = ('actions', 'decided', 'origin')
+TAKES = ('actions', 'decided', 'origin', 'dockets')
 
 #: In the order their paths are tried: the pages come last, since one of theirs
 #: takes any path under /docket/.
-CALLS = (sessions, clients, answers, signin, machines, keys, teams, sharing, stakeholders, uploads, notifications,
+CALLS = (sessions, clients, answers, signin, machines, keys, teams, sharing, dockets, stakeholders, uploads, notifications,
          issue_lists, file_calls, pages)
 
 

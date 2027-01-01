@@ -14,7 +14,7 @@ from ..models import (
 )
 from ..push import level_of
 from ..store import Key, project_of, target_id_of
-from .server import Server
+from .server import Server, watching
 from .stakeholders import decision_view, passed_view
 
 #: The longest a target's request is held. Cloudflare ends a request after
@@ -57,7 +57,8 @@ def add(app: FastAPI, server: Server) -> None:
         store.decisions_seen(target, [row['id'] for row in decided])
         return {'api': API, 'target': target_id, 'person': owner['name'] if owner else None,
                 'devicesAt': store.devices_at(key.person_id),
-                'decisions': [decision_view(store, row) for row in decided], 'drafts': store.drafts_of(target)}
+                'decisions': [decision_view(store, row) for row in decided], 'drafts': store.drafts_of(target),
+                'dockets': server.dockets_for(target)['mark']}
 
     @app.put('/v1/targets/{target_id}/items', response_model=QueueTaken)
     def send_queue(target_id: str, body: QueueIn, key: Annotated[Key, Depends(as_target)],
@@ -99,6 +100,7 @@ def add(app: FastAPI, server: Server) -> None:
         key: Annotated[Key, Depends(as_target)],
         wait: Annotated[float, Query(ge=0, le=MAX_WAIT)] = 60.0,
         drafts: Annotated[int | None, Query(ge=0)] = None,
+        dockets: Annotated[str | None, Query(max_length=64)] = None,
     ) -> dict[str, Any]:
         target = server.owned_target(target_id, key)
         store.touch_target(target_id)
@@ -112,9 +114,11 @@ def add(app: FastAPI, server: Server) -> None:
             return (store.take_for_delivery(target_id, REDELIVER_AFTER), store.take_decisions(target, REDELIVER_AFTER),
                     store.take_passed_on(target, REDELIVER_AFTER), store.take_left(target, REDELIVER_AFTER))
 
-        with hub.listening(target_id) as woken:
+        names = [target_id] if dockets is None else [target_id, watching(target_id)]
+        with hub.listening(*names) as woken:
             waiting, decided, passed, left = take()
-            is_news = drafts is not None and drafts != store.drafts_of(target)
+            is_news = (drafts is not None and drafts != store.drafts_of(target)
+                       or dockets is not None and dockets != (server.dockets_for(target)['mark'] or ''))
             if not (waiting or decided or passed or left or is_news) and wait > 0:
                 await woken(wait)
                 if not store.key_works(key.id):
@@ -126,7 +130,7 @@ def add(app: FastAPI, server: Server) -> None:
         return {'responses': waiting, 'devicesAt': store.devices_at(key.person_id),
                 'decisions': [decision_view(store, row) for row in decided],
                 'passedOn': [passed_view(row) for row in passed], 'left': left,
-                'drafts': store.drafts_of(target)}
+                'drafts': store.drafts_of(target), 'dockets': server.dockets_for(target)['mark']}
 
     @app.post('/v1/targets/{target_id}/responses/{response_id}/outcome', response_model=OutcomeTaken)
     def report_outcome(target_id: str, response_id: str, body: OutcomeIn,
