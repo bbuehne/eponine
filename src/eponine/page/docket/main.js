@@ -7,6 +7,7 @@
 import { connected } from '../shared/api.js';
 import { $, el, fill, focusCard, keepPlace, tick } from '../shared/dom.js';
 import { startPage } from '../shared/signin.js';
+import { countOfComments, drawComments, forgetComments, openComments } from './comments.js';
 import { forgetFiles, offerFiles } from './files.js';
 import { canUndo, open, recallUnsent, said, sendHeld, setUndo, undo } from './given.js';
 import { nextOfGroup } from './groups.js';
@@ -68,6 +69,10 @@ function draw() {
   $('empty').hidden = !isOne || Boolean(entry);
   $('settings').hidden = view.panel !== 'settings' || at !== 'panel';
   showWatching(!$('settings').hidden);
+  $('comments').hidden = view.panel !== 'comments' || at !== 'panel';
+  drawComments(!$('comments').hidden);
+  $('to-comments').hidden = !state.comments.length;
+  $('to-comments').textContent = `Look at ${countOfComments(state.comments.length)}`;
   $('project-head').hidden = view.panel !== 'project' || at !== 'panel';
   $('open-settings').setAttribute('aria-pressed', String(at === 'panel' && view.panel === 'settings'));
   drawTop(at, entries, projects);
@@ -128,15 +133,16 @@ function closed() {
   hideVotes();
   showWatching(false);
   $('watching-form').replaceChildren();
+  forgetComments();
   shownKey = null;
   listed = [];
   document.body.dataset.at = 'out';
   document.body.className = '';
   $('search').value = '';
   $('narrowed-to').textContent = '';
-  for (const id of ['voting', 'sessions', 'reading', 'project-head', 'project-chips', 'about-project', 'views', 'toast', 'marks']) $(id).replaceChildren();
+  for (const id of ['voting', 'sessions', 'reading', 'project-head', 'project-chips', 'about-project', 'views', 'comments-view', 'toast', 'marks']) $(id).replaceChildren();
   delete $('toast').dataset.words;
-  for (const id of ['voting', 'reading', 'project-head', 'settings', 'watching', 'no-match', 'empty', 'notify', 'narrowed', 'about-project', 'projects', 'toast']) $(id).hidden = true;
+  for (const id of ['voting', 'reading', 'project-head', 'settings', 'watching', 'comments', 'comments-view', 'to-comments', 'no-match', 'empty', 'notify', 'narrowed', 'about-project', 'projects', 'toast']) $(id).hidden = true;
 }
 
 const changed = change => { change(); saveView(); render(); };
@@ -187,6 +193,7 @@ function controls() {
   $('clear-filters').addEventListener('click', () => showEverything());
   $('widen').addEventListener('click', () => showEverything());
   $('open-settings').addEventListener('click', () => { state.view.panel = state.view.panel === 'settings' ? null : 'settings'; render(); window.scrollTo(0, 0); });
+  $('to-comments').addEventListener('click', () => openComments());
   $('see-all').addEventListener('click', () => {
     if (state.view.panel) state.view.panel = null;
     else state.view.isAll = !state.view.isAll;

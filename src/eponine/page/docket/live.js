@@ -3,6 +3,7 @@
 import { call, connected, credentialsOf, signedOutByServer } from '../shared/api.js';
 import { $ } from '../shared/dom.js';
 import { showLink } from '../shared/header.js';
+import { loadComments } from './comments.js';
 import { loadStakeholder } from './stakeholders.js';
 import { keyOf, render, state, unsettled } from './state.js';
 
@@ -27,7 +28,7 @@ async function lookForNewer() {
 }
 
 export async function loadAll() {
-  const [listed, held] = await Promise.all([call('GET', '/v1/targets'), call('GET', '/v1/review'), loadStakeholder(false)]);
+  const [listed, held] = await Promise.all([call('GET', '/v1/targets'), call('GET', '/v1/review'), loadStakeholder(false), loadComments(false)]);
   if (!connected()) return;  // Signed out while it was on its way.
   state.targets = new Map(listed.targets.map(target => [target.id, target]));
   state.review = held.responses;
@@ -201,6 +202,9 @@ async function handle(name, data) {
     heldAgain(data);
   } else if (name === 'stakeholder') {
     loadStakeholder(true).catch(() => {});
+    return;
+  } else if (name === 'feedback') {
+    loadComments(true).catch(() => {});
     return;
   }
   render();

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime
 import sys
+import unicodedata
 from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
@@ -78,12 +79,40 @@ Json = Annotated[dict[Annotated[str, _line(200)], JsonValue], AfterValidator(_pl
 
 
 #: What a client key may do. `see` and `answer` are about the docket; a key for
-#: issue lists publishes them or reads them, and does nothing else.
-Scope = Literal['see', 'answer', 'lists:publish', 'lists:read']
+#: issue lists publishes them or reads them, and does nothing else; one for
+#: `feedback` sends feedback on documents and reads what became of its own.
+Scope = Literal['see', 'answer', 'lists:publish', 'lists:read', 'feedback']
 
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+
+
+#: A repository by a name that is the same on every computer.
+Repository = Annotated[str, Field(pattern=r'^github\.com/[a-z0-9_.-]+/[a-z0-9_.-]+$', max_length=200)]
+#: A document's path from its repository's root: never one that leads outside.
+_BAD = r'\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069\\'
+_PART = rf'([^/.{_BAD}]|\.[^/.{_BAD}]|\.\.[^/{_BAD}])[^/{_BAD}]*'  # Anything but empty, `.` and `..`.
+
+
+def _reads_as_it_is(path: str) -> str:
+    """No part that begins or ends with a space or a letter that doesn't show:
+    ` ..` would read as `..` to whoever looks the document up."""
+    for part in path.split('/'):
+        if any(unicodedata.category(one)[0] in 'CZ' for one in (part[0], part[-1])):
+            raise ValueError('a part of the path begins or ends with a space, or with a character that does not show')
+    return path
+
+
+#: JSON Schema can't say the last rule; the server checks it.
+DocumentPath = Annotated[str, Field(pattern=rf'^{_PART}(/{_PART})*$', max_length=1024), AfterValidator(_reads_as_it_is)]
+#: A UUID, in capitals or not as its maker wrote it.
+MessageId = Annotated[str, Field(pattern=r'^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$')]
+
+
+#: What a sender of feedback may do in a project: own it; answer, straight
+#: through; answer, with the owner's OK; or only see (or a stakeholder).
+FeedbackLevel = Literal['owner', 'trusted', 'contributor', 'reader']
 
 
 # -- what a target sends ---------------------------------------------------------
@@ -122,6 +151,10 @@ class ConnectIn(Strict):
     #: session is. Devices sign it with each answer, so an answer signed for
     #: one session is no answer to another. Only if `takes` names `origin`.
     origin: Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{22,64}$')] | None = None
+    #: The repository the project is, as `github.com/owner/name` in lower case.
+    #: A session that names it takes feedback on its documents. Only if `takes`
+    #: names `feedback`.
+    repository: Repository | None = None
 
 
 class ItemIn(Strict):
@@ -327,7 +360,8 @@ class DeviceStartIn(Strict):
     Claude Code asks for a `session` key (the default); an app that shows and
     answers the docket, such as a phone's, for a `client` key with `see`, or
     `see` and `answer`; one that only publishes or reads issue lists, for
-    `lists:publish` or `lists:read`."""
+    `lists:publish` or `lists:read`; one that sends feedback on documents, for
+    `feedback`."""
 
     label: Annotated[str, _line(200, min_length=1)]
     kind: Literal['session', 'client'] = 'session'
@@ -370,7 +404,9 @@ class ShareIn(Strict):
     """Share one of your projects (as its sessions report it: the machine and
     the project's root) with a person, by name, or a team you're in. Seeing
     is always granted; answering only with `canAnswer`, and those answers
-    wait for your OK unless `straightThrough`. With `everything`, all your
+    wait for your OK unless `straightThrough`. With that, `commentsThrough`
+    lets their feedback on documents reach a session without your OK too: it
+    is a switch of its own, and off unless asked for. With `everything`, all your
     projects, those that start later too: then name no machine or root."""
 
     machine: Annotated[str, _line(200)] | None = None
@@ -380,12 +416,20 @@ class ShareIn(Strict):
     team: int | None = None
     canAnswer: bool = False
     straightThrough: bool = False
+    commentsThrough: bool = False
     #: A stakeholder share instead: the person or team sees and answers the
     #: project's stakeholder questions only, never its sessions or other items.
     stakeholder: bool = False
     #: With `stakeholder`, for one person: they may send files in, under a
     #: question that asks for some.
     canUpload: bool = False
+
+
+class ShareCommentsIn(Strict):
+    """Whether feedback on documents under this share reaches a session without
+    your OK. Only for a share whose answers go straight through."""
+
+    through: bool
 
 
 # -- stakeholder questions ------------------------------------------------------------
@@ -608,6 +652,82 @@ class PushUnsubscribeIn(Strict):
     endpoint: Annotated[str, Field(min_length=1, max_length=2048)]
 
 
+# -- feedback on documents ------------------------------------------------------------
+#
+# What someone thinks of a passage in one of a project's documents. The app signs
+# the message as text, and that text is kept and relayed unchanged. It names no
+# author and claims no authority: the server knows both from the key and the
+# project's shares, and a session checks the signature itself.
+
+
+class PassageAnchor(Strict):
+    """Where a passage is in the document's source: its own text, the text
+    around it and its lines, so that it is found again after a change. As Folio
+    keeps them. Lengths are in UTF-16 code units."""
+
+    quote: Annotated[str, _text(2000)]
+    quoteEnd: Annotated[str, _text(2000)] | None = None
+    hash: Annotated[str, Field(pattern=r'^[0-9a-fA-F]{64}$')] | None = None
+    length: Annotated[int, Field(ge=1, le=2 ** 53)]
+    before: Annotated[str, _text(200)]
+    after: Annotated[str, _text(200)]
+    startLine: Annotated[int, Field(ge=1, le=2 ** 53)]
+    endLine: Annotated[int, Field(ge=1, le=2 ** 53)]
+
+
+class FeedbackMessage(Strict):
+    """What `signed` holds, as JSON. A `request` is an instruction only when
+    its sender owns the project, and then about this document alone."""
+
+    #: Keeps a signature made for this from passing as one for anything else.
+    purpose: Annotated[Literal['eponine-feedback-1'], Field(alias='for')]
+    id: MessageId
+    kind: Literal['note', 'question', 'suggestion', 'request']
+    text: Annotated[str, Field(pattern=TEXT_PATTERN, min_length=1, max_length=4000)]
+    repository: Repository
+    #: Whose project it is for, by the name `GET /v1/feedback/projects` gives:
+    #: several people can have sessions in one repository.
+    owner: Annotated[str, _line(200, min_length=1)]
+    path: DocumentPath
+    branch: Annotated[str, _line(255, min_length=1)]
+    commit: Annotated[str, Field(pattern=r'^([0-9a-f]{40}|[0-9a-f]{64})$')]
+    #: The words chosen, as the app showed them.
+    selection: Annotated[str, _text(2000)] | None = None
+    anchor: PassageAnchor | None = None
+    #: An earlier message of the same sender, whose question this answers.
+    replyTo: MessageId | None = None
+    #: Whole seconds since 1970, by the sender's clock.
+    sentAt: Annotated[int, Field(ge=0, le=2 ** 53)]
+
+
+class FeedbackIn(Strict):
+    """`signed` is a FeedbackMessage as JSON text; `signature` the device's
+    over its UTF-8 bytes (ECDSA P-256 with SHA-256, as r and s, base64url)."""
+
+    signed: Annotated[str, Field(min_length=2, max_length=40000)]
+    signature: Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{86}$')]
+
+
+class DocumentsIn(Strict):
+    """The documents a session looks after, by path: feedback on one goes to
+    it before others. Replaces the last list."""
+
+    paths: Annotated[list[DocumentPath], Field(max_length=500)]
+
+
+class FeedbackSeenIn(Strict):
+    """Messages a session has."""
+
+    ids: Annotated[list[MessageId], Field(max_length=50)]
+
+
+class FeedbackOutcomeIn(Strict):
+    """What a session made of a message, for whoever sent it."""
+
+    what: Literal['done', 'declined', 'question']
+    text: Annotated[str, _text(4000)] = ''
+
+
 # -- what the server sends -----------------------------------------------------------
 #
 # Strings the server sends back are ones it took in under the rules above, or
@@ -796,6 +916,12 @@ class StakeholderChanged(Strict):
     id: int
 
 
+class FeedbackChanged(Strict):
+    """What waits for this person as a project's owner changed: read it again."""
+
+    waiting: int
+
+
 class Connected(Strict):
     """`person` is the name of whoever the session's key acts for: its owner.
     A response from anyone else names them in its own `person`."""
@@ -975,6 +1101,9 @@ class Responses(Strict):
     #: (POST .../left/seen). Until a session says it has one, it stays
     #: waiting for the session it was for, too.
     left: list[LeftVote] = Field(default_factory=list)
+    #: Feedback on documents, for this session (POST .../feedback/seen, then
+    #: .../feedback/{id}/outcome). Only for one that named its `repository`.
+    feedback: list[FeedbackGiven] = Field(default_factory=list)
     #: As in Connected, now. With `?drafts=` the number the session knows, a
     #: read answers at once if it is another; a waiting one ends when it changes.
     drafts: int = 0
@@ -982,6 +1111,24 @@ class Responses(Strict):
     #: for none), a read answers at once if it is another; a waiting one ends
     #: when it changes.
     dockets: str | None = None
+
+
+class FeedbackGiven(Strict):
+    """Feedback on a document, for one session of the project. What counts is
+    in `signed`, once the session has checked the signature. `level` is what
+    the sender may do in the project, as the server has it: only an `owner`
+    whose device is trusted on the session's own computer gives instructions.
+    Everyone else's words are something to weigh."""
+
+    id: str
+    signed: str
+    signature: Signature
+    signerKey: str
+    person: str
+    level: FeedbackLevel
+    #: The owner, when they looked at it first and passed it on.
+    passedOnBy: str | None = None
+    receivedAt: float
 
 
 class Device(Strict):
@@ -993,6 +1140,8 @@ class Device(Strict):
     person: str
     label: str
     registeredAt: float
+    #: It can only send feedback on documents: an answer to an item is not its.
+    feedbackOnly: bool = False
 
 
 class Devices(Strict):
@@ -1001,6 +1150,75 @@ class Devices(Strict):
 
 Item.model_rebuild()
 Responses.model_rebuild()
+
+
+class FeedbackProject(Strict):
+    """A repository whose sessions this person can send feedback to, and whose
+    they are. The same repository may come once for each of several owners: the
+    sender chooses, as a session's word is all there is for its repository."""
+
+    repository: str
+    name: str
+    owner: str
+    level: FeedbackLevel
+
+
+class FeedbackProjects(Strict):
+    projects: list[FeedbackProject]
+
+
+class FeedbackStatus(Strict):
+    """What became of a message. `review`: the project's owner looks first;
+    `waiting`: no session has it yet; then `delivered` and `answered`, with
+    `what`, `text` and `at`; or `dismissed` by the owner, `withdrawn`, or
+    `expired`, when nobody dealt with it in 90 days."""
+
+    id: str
+    state: Literal['review', 'waiting', 'delivered', 'answered', 'dismissed', 'withdrawn', 'expired']
+    level: FeedbackLevel
+    what: Literal['done', 'declined', 'question'] | None = None
+    text: str | None = None
+    at: float | None = None
+
+
+class FeedbackStatuses(Strict):
+    messages: list[FeedbackStatus]
+
+
+class FeedbackEarlier(Strict):
+    """An earlier message, and what a session made of it, if it did yet."""
+
+    text: str
+    what: Literal['done', 'declined', 'question'] | None = None
+    reply: str | None = None
+
+
+class FeedbackToReview(Strict):
+    """A message that waits for the project's owner. `level` is what its sender
+    may do in the project now; null once it is no longer shared with them.
+    `follows` is the sender's earlier message that it replies to, if any."""
+
+    id: str
+    person: str
+    level: FeedbackLevel | None
+    #: The project's name, as its other items carry it.
+    project: str
+    follows: FeedbackEarlier | None = None
+    receivedAt: float
+    message: FeedbackMessage
+
+
+class FeedbackReview(Strict):
+    messages: list[FeedbackToReview]
+
+
+class FeedbackSeen(Strict):
+    #: Those that are this session's now. It leaves the others alone.
+    seen: list[str]
+
+
+class DocumentsTaken(Strict):
+    documents: int
 
 
 class OutcomeTaken(Strict):
@@ -1180,6 +1398,8 @@ class Share(Strict):
     team: str | None
     canAnswer: bool
     straightThrough: bool
+    #: Whether their feedback on documents reaches a session without the owner's OK.
+    commentsThrough: bool = False
     createdAt: float
     #: A stakeholder share: its stakeholder questions only, never its sessions.
     stakeholder: bool = False
@@ -1365,5 +1585,6 @@ EVENTS: dict[str, type[BaseModel]] = {
     'queue': QueueChanged,
     'response': Response,
     'stakeholder': StakeholderChanged,
+    'feedback': FeedbackChanged,
     'issue-list': IssueListChanged,
 }

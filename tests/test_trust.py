@@ -31,7 +31,7 @@ def test_a_session_lists_the_devices_that_may_answer_it(world: World) -> None:  
     register(world, phone)
     [listed] = devices(world)
     assert listed == {'fingerprint': fingerprint_of(phone.public), 'signerKey': phone.public, 'person': 'barry',
-                      'label': 'phone', 'registeredAt': listed['registeredAt']}
+                      'label': 'phone', 'registeredAt': listed['registeredAt'], 'feedbackOnly': False}
     seen = devices_at(world, target)
     assert seen == listed['registeredAt']
 

@@ -6,6 +6,34 @@ calls under `/v1/` keep working for existing clients throughout: a field may be
 added, never removed or given another meaning. `GET /v1/health` gives the
 version running, and `formats`, which changes whenever a message does.
 
+## Unreleased
+
+### Added
+
+- **Feedback on documents.** An app with the new scope `feedback` can send what
+  its person thinks of a passage in a project's document to one of the
+  project's sessions, signed by the device, and read what became of it. The
+  owner's messages go at once. Everyone else's wait for the owner, who reads
+  them on the docket page under **Comments** and passes each on or dismisses
+  it. See "Feedback on documents" in the README.
+  **Look through your shares before you update:** everyone a project is shared
+  with can now send its owner comments, and see its repository's full name.
+- **A switch on a share for comments.** Where someone's answers go straight
+  through, their comments on documents can too: `commentsThrough`, in the
+  project's sharing. It is off for every share there is, and for new ones
+  until you turn it on. A comment let through can start a session's turn, up to
+  300 times a day for each person.
+- A session may name its `repository` on connecting, and the documents it
+  looks after (`PUT /v1/targets/{id}/documents`). `takes` in `GET /v1/health`
+  lists `feedback`.
+- `GET /v1/devices` says `feedbackOnly` of a device that can only send
+  feedback, so that a session doesn't take an answer from it.
+
+### Changed
+
+- The database gains a table and three columns when the server starts
+  (change 9).
+
 ## 0.8.0 (2027-01-01)
 
 ### Added

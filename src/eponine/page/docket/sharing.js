@@ -60,6 +60,9 @@ async function fillSharing(box, project) {
       el('span', { text: one.person ? one.person : `team ${asText(one.team)}` }),
       el('span', { class: 'muted', text: one.stakeholder ? 'stakeholder: its stakeholder questions only'
         : (one.everything ? 'all your projects: ' : '') + (!one.canAnswer ? 'sees' : one.straightThrough ? 'answers, straight through' : 'answers, with your OK') }),
+      one.straightThrough ? el('label', { class: 'check' }, [el('input', { type: 'checkbox', checked: one.commentsThrough,
+        'aria-label': `Comments from ${one.person || `team ${asText(one.team)}`} go straight to Claude`, onchange: event => letComment(one, event.target) }),
+      one.person ? ' Comments on documents go straight to Claude too' : ' Comments on documents go straight to Claude too, from whoever is in the team, now or later']) : null,
       one.stakeholder && one.person ? el('label', { class: 'check' }, [el('input', { type: 'checkbox', checked: one.canUpload,
         'aria-label': `${one.person} may send files`, onchange: event => letSend(one, event.target) }), ' May send files, when a question asks for some']) : null,
       el('button', {
@@ -77,6 +80,12 @@ async function fillSharing(box, project) {
   const letSend = (one, box) => call('POST', '/v1/shares', { machine: one.machine, root: one.root, person: one.person, stakeholder: true, canUpload: box.checked })
     .then(() => loadStakeholder(true))
     .catch(failure => { error.textContent = asText(failure.message); box.checked = !box.checked; });
+  const letComment = (one, box) => {
+    box.disabled = true;
+    return call('POST', `/v1/shares/${encodeURIComponent(one.id)}/comments`, { through: box.checked })
+      .then(() => { error.textContent = ''; }, failure => { error.textContent = asText(failure.message); box.checked = !box.checked; })
+      .finally(() => { box.disabled = false; });
+  };
   const form = el('form', {
     class: 'share-form',
     onsubmit: async event => {
@@ -85,7 +94,8 @@ async function fillSharing(box, project) {
       const who = fields.who.value;
       const stakeholder = fields.stakeholder.checked;
       const body = { ...(fields.everything.checked ? { everything: true } : { machine: project.machine, root: project.root }), canAnswer: !stakeholder && fields.answer.checked,
-        straightThrough: !stakeholder && fields.answer.checked && fields.through.checked, stakeholder };
+        straightThrough: !stakeholder && fields.answer.checked && fields.through.checked,
+        commentsThrough: !stakeholder && fields.answer.checked && fields.through.checked && fields.comments.checked, stakeholder };
       if (who.startsWith('team:')) body.team = Number(who.slice(5));
       else body.person = fields.person.value.trim();
       if (!body.team && !body.person) return;
@@ -105,6 +115,7 @@ async function fillSharing(box, project) {
     el('input', { name: 'person', type: 'text', placeholder: 'Their name on this server', 'aria-label': 'Person', autocomplete: 'off' }),
     el('label', { class: 'check' }, [el('input', { name: 'answer', type: 'checkbox' }), ' Can answer']),
     el('label', { class: 'check' }, [el('input', { name: 'through', type: 'checkbox' }), ' Answers go straight to Claude (no OK from you)']),
+    el('label', { class: 'check' }, [el('input', { name: 'comments', type: 'checkbox' }), ' And so do their comments on documents, which can start Claude on a turn']),
     el('label', { class: 'check' }, [el('input', { name: 'everything', type: 'checkbox' }), ' All my projects, and any I start later']),
     el('label', { class: 'check' }, [el('input', { name: 'stakeholder', type: 'checkbox' }),
       ' As a stakeholder instead: they see and answer this project\'s stakeholder questions only']),
@@ -140,6 +151,6 @@ async function fillSharing(box, project) {
   const watched = await watchedLine(project);
   fill(box,
     el('h3', { text: 'Shared with' }), list, form, error, watched, session ? approval : null, session ? looking : null, session ? discord : null,
-    el('p', { class: 'hint', text: 'They see this project\'s questions and tasks, not your machine or folders. An answer from them is a prompt to your Claude: it waits for your OK unless you let it straight through.' }),
+    el('p', { class: 'hint', text: 'They see this project\'s questions and tasks, not your machine or folders. An answer from them is a prompt to your Claude: it waits for your OK unless you let it straight through. So does a comment of theirs on a document, which has a switch of its own.' }),
   );
 }

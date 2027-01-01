@@ -11,6 +11,7 @@ export const state = {
   stakeholderCards: new Map(),  // question id -> { signature, node }, kept across renders
   stakeholderBusy: new Set(),   // question id with a request on its way
   stakeholderErrors: new Map(), // question id -> a refusal to show under it
+  comments: [],         // comments on documents that wait for the person, as a project's owner
   whom: null,           // { given, teams }: stakeholder shares and teams, once read for a draft
   decidedOpen: false,   // whether the list of decided questions is open
   changeableOpen: false, // whether the list of answers that can still be changed is open
@@ -33,7 +34,7 @@ export const state = {
   view: {               // what the person chose to see; project comes from the address
     project: null, kind: 'all', search: '', hideMoved: true, hideDeferred: false,
     open: null,         // the key of what is open to be read and answered
-    panel: null,        // 'settings' or 'project', in its place
+    panel: null,        // 'settings', 'project' or 'comments', in its place
     isAll: false,       // on a phone: the whole list, rather than one
     vote: null,         // "target/item", or "s/<id>" for a stakeholder question, whose files have a page of their own
     order: 'urgent',    // or 'newest', or 'project'
@@ -53,6 +54,7 @@ export function forget() {
   }
   state.review = [];
   state.stakeholder = [];
+  state.comments = [];
   state.whom = null;
   state.decidedOpen = false;
   state.changeableOpen = false;

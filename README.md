@@ -279,7 +279,8 @@ with the team. Teams are listed, and managed by their admins, on
 **Sharing.** A project's owner (pick the project, then **Sharing**)
 shares it with a person or a team: to see, or to see and answer, and
 optionally with answers going straight through instead of waiting for the
-owner's OK. One share can cover all the owner's projects, with those that
+owner's OK. Where they do, a second switch, off at first, lets comments on
+documents go straight through too (see [Feedback on documents](#feedback-on-documents)). One share can cover all the owner's projects, with those that
 start later. A shared project shows the owner's name in place of their machine
 and the project's name in place of its folders.
 
@@ -347,6 +348,56 @@ addresses are taken. The webhook is never shown back. To mention someone,
 give them their Discord user id: `eponine person discord NAME ID` (in
 Discord, with Developer Mode on, right-click them and Copy User ID).
 
+## Feedback on documents
+
+Someone who reads a project's documents in an app, such as one on an
+iPhone, can send what they think of a passage to a Claude Code session that
+works on that project. The app signs in by device code and gets a key that
+does this and nothing else: it can't see the docket or answer it.
+
+What they may do follows from the project's owner and shares, never from the
+message:
+
+| Who | Share | Their message |
+| --- | --- | --- |
+| The owner | | Goes to a session |
+| Someone you trust | Answers and comments, straight through | Goes to a session |
+| Someone who answers | Answers, straight through or not | Waits for the owner |
+| Someone who reads | Sees only, or a stakeholder | Waits for the owner |
+
+The session is told the sender's level. Only the owner's requests are meant as
+instructions, and only when the session has checked the signature itself and
+its person trusts the device on that computer. The rest is for the agent to
+weigh.
+
+Whether someone's comments go straight to a session is a switch of its own on
+each share, off until the owner turns it on, because a comment can start a
+session's turn and an answer only ends a wait. It can be on only where answers
+go straight through. Turned off again, it also holds for comments no session
+has taken yet. On a team's share it covers whoever is in the team, also those
+its admins add later.
+
+What waits for the owner is on the docket page under **Comments**, which is
+there while any wait. Each shows who wrote it, about which passage, and its
+words as they are, with letters that wouldn't show made visible. **Pass on to
+Claude** sends it to a session of the project, still as its writer's view and
+not as an instruction; **Dismiss** ends it. There is no notification for these
+yet.
+
+The project is known by its GitHub repository and its owner. A session names
+its repository when it connects, and nobody checks that: so someone who shares
+a project with you can call it by the name of yours. That is why an app shows
+whose project each one is, and the owner is part of what it signs.
+
+A message whose sender has lost that right since, or whose device was signed
+out, waits for the owner instead. One that nobody deals with for 90 days ends.
+
+Everyone a project is shared with, those who only read included, sees its
+repository's full name. Nobody can send more than 300 messages a day.
+
+Messages hold words from the document, so for a private repository
+those words are kept here too, for as long as the project keeps its answers.
+
 ## A session that looks after the others
 
 If you keep one session to coordinate the rest, you can let it look at their
@@ -392,14 +443,14 @@ takes a key: `Authorization: Bearer <key>`, or the docket page's cookie.
 | Target | `POST /v1/targets/{id}/passed-on/seen` | The session has these words passed on (`ids`), as with decisions. |
 | Client | `GET`, `PUT /v1/targets/{id}/stakeholder-settings` | The owner's standing approval for the project (`approveEach`), whether a new page made by a tool waits for them all the same (`showNewPages`), its Discord channel webhook (`discordWebhook`, empty to remove; never sent back, only whether one is set), and its stakeholders, with those a notice can't mention. Needs `see` and `answer`. |
 | Client | `PUT /v1/targets/{id}/mute` | Mute (`muted: true`) or unmute notifications from the project a shared target belongs to, every session of it. A shared target says `muted`. Needs `see`. |
-| Client | `GET /v1/shares`, `POST /v1/shares`, `POST /v1/shares/{id}/remove` | Shares made and shares received; share a project (by machine and root), or all of them (`everything`), with a person or a team, to see or to answer, optionally straight through; remove one, or leave one made to you. Needs `see` and `answer`. |
+| Client | `GET /v1/shares`, `POST /v1/shares`, `POST /v1/shares/{id}/remove` | Shares made and shares received; share a project (by machine and root), or all of them (`everything`), with a person or a team, to see or to answer, optionally straight through, and then with `commentsThrough` comments on documents too; remove one, or leave one made to you. `POST /v1/shares/{id}/comments` turns that last switch alone (`through`). Needs `see` and `answer`. |
 | Client | `GET`, `PUT`, `DELETE /v1/watcher` | The one session that may look at other dockets of yours (`session`, a target's id) and at which projects (`projects`, by machine and root): `PUT` takes the place of what was chosen before. `DELETE` ends it, and keeps the projects for the next. Needs `see` and `answer`. |
 | Client | `GET /v1/teams`, `PUT /v1/teams/{id}/members`, `POST /v1/teams/{id}/members/remove`, `PUT /v1/teams/{id}/retention` | The person's teams; an admin adds, removes and promotes members and sets the default retention; anyone may leave. Needs `see` and `answer`. |
 | Browser | `GET /v1/signin/methods` | Which sign-ins this server offers: password, Cloudflare Access, an OpenID Connect provider by name. |
 | Browser | `GET /v1/signin/oidc` | Off to the provider to sign in; it comes back to `/v1/signin/oidc/callback`, then the docket, showing the `project`, `vote` or item (`about`) asked for, or the page `to` names: `connect` (with its `code`) or `keys`. |
 | Browser | `POST /v1/signin/access` | Behind Cloudflare Access: checks its token, then the same as signing in. |
 | Any | `GET /v1/me` | Who the key acts for, its kind, scopes and expiry. |
-| Machine | `POST /v1/device` | Start a device code: `deviceCode` (kept), `userCode` (shown), where to type it. A machine running Claude Code gets a session key; an app asks for `kind: client` with `see`, or `see` and `answer`; or for issue lists alone, with `lists:publish` or `lists:read`. |
+| Machine | `POST /v1/device` | Start a device code: `deviceCode` (kept), `userCode` (shown), where to type it. A machine running Claude Code gets a session key; an app asks for `kind: client` with `see`, or `see` and `answer`; for issue lists alone, with `lists:publish` or `lists:read`; or for feedback on documents alone, with `feedback`. |
 | Machine | `POST /v1/device/token` | Poll: `pending`, `denied`, `expired`, or `approved` with the session key, once. |
 | Client | `GET /v1/push/key`, `PUT /v1/push/subscription`, `POST /v1/push/unsubscribe` | Notifications to this device: the server's VAPID key, subscribe (to a browser push service only; `showText`, `notifyAt`), unsubscribe. Needs `see`. |
 | Client | `GET /v1/signing-key`, `PUT /v1/signing-key` | This device's public signing key, by fingerprint. A response may then carry `nonce`, `asked` and `signature`, checked here and relayed as `signed` and `signature`. Needs `answer`. |
@@ -409,6 +460,14 @@ takes a key: `Authorization: Bearer <key>`, or the docket page's cookie.
 | List publisher | `DELETE /v1/issue-lists/{project}` | Delete a list; answers the same if there is none. One not refreshed for 30 days is deleted too. Backups already made still hold it. Needs `lists:publish`. |
 | List reader | `GET /v1/issue-lists`, `GET /v1/issue-lists/{project}` | The person's lists by project, name and `asOf`; and one whole, with an `ETag` to send back as `If-None-Match` (304 when it is the same). Needs `lists:read`. |
 | List reader | `GET /v1/events` | With a `lists:read` key the stream carries only `issue-list` events, each naming the `project` whose list is new, changed or gone. None is sent when only `asOf` moved, so read again when your copy is over an hour old. |
+| Feedback app | `GET /v1/feedback/projects` | The repositories whose sessions the person can send feedback to, once for each owner, with the person's level in it. The app shows the owner and lets the person choose. Needs `feedback`, as the next three do. |
+| Feedback app | `POST /v1/feedback` | Send one message on a passage: `signed`, a `FeedbackMessage` as JSON text, and this device's `signature` over it. Answers how it stands; sending the same one again does nothing more. 404 for a repository and owner that aren't the person's or shared with them. |
+| Feedback app | `GET /v1/feedback` | The person's own messages: how each stands, and what a session answered. |
+| Feedback app | `POST /v1/feedback/{id}/withdraw` | Take one back, while no session has it. |
+| Client | `GET /v1/feedback/review`, `POST /v1/feedback/{id}/pass-on`, `/dismiss` | Messages that wait for the project's owner, and what the owner does with each. The stream says `feedback` when something else waits. Needs `see` and `answer`. |
+| Target | `PUT /v1/targets/{id}/documents` | The documents the session looks after (`paths`, from the repository's root): feedback on one goes to it first. Only for a session that named its `repository` on connecting. |
+| Target | `POST /v1/targets/{id}/feedback/seen` | The session takes these messages (`ids`, from `feedback` in its replies), before it tells Claude. Answers which are its (`seen`): the others went to another session. Until it says so, each is offered again after two minutes, to another session if there is one. |
+| Target | `POST /v1/targets/{id}/feedback/{fid}/outcome` | What the session made of one: `done`, `declined` or `question`, with a `text` for its sender. Once. |
 | Client | `GET /v1/device/{code}`, `POST /v1/device/decide` | See which machine asks, and approve or refuse it. Needs `answer`. |
 
 ## The message formats

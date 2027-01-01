@@ -23,20 +23,28 @@ def first_database(path: Path) -> Path:
     return path
 
 
+def before_feedback(db: sqlite3.Connection) -> None:
+    """Takes back change 9, to stand for a database from before it."""
+    db.execute('DROP TABLE feedback')
+    for table, column in (('targets', 'repository'), ('targets', 'documents'), ('shares', 'comments_through')):
+        db.execute(f'ALTER TABLE {table} DROP COLUMN {column}')
+
+
 def before_watcher(db: sqlite3.Connection) -> None:
-    """Takes back change 8, to stand for a database from before it."""
+    """Takes back changes 9 and 8, to stand for a database from before them."""
+    before_feedback(db)
     for table in ('watchers', 'watched_projects'):
         db.execute(f'DROP TABLE {table}')
 
 
 def before_everything(db: sqlite3.Connection) -> None:
-    """Takes back changes 8 and 7, to stand for a database from before them."""
+    """Takes back changes 9 to 7, to stand for a database from before them."""
     before_watcher(db)
     db.execute('ALTER TABLE shares DROP COLUMN everything')
 
 
 def before_decided(db: sqlite3.Connection) -> None:
-    """Takes back changes 7 and 6, to stand for a database from before them."""
+    """Takes back changes 9 to 6, to stand for a database from before them."""
     before_everything(db)
     db.execute('DROP TABLE decided')
     for column in ('actions', 'origin'):
@@ -44,7 +52,7 @@ def before_decided(db: sqlite3.Connection) -> None:
 
 
 def before_uploads(db: sqlite3.Connection) -> None:
-    """Takes back changes 6 and 5, to stand for a database from before them."""
+    """Takes back changes 9 to 5, to stand for a database from before them."""
     before_decided(db)
     db.execute('DROP TABLE uploads')
     for table, column in (('shares', 'can_upload'), ('stakeholder_questions', 'wants_files'), ('passed_on', 'files'),
@@ -53,7 +61,7 @@ def before_uploads(db: sqlite3.Connection) -> None:
 
 
 def before_demonstrations(db: sqlite3.Connection) -> None:
-    """Takes back changes 6, 5 and 4, to stand for a database from before them."""
+    """Takes back changes 9 to 4, to stand for a database from before them."""
     before_uploads(db)
     for table in ('stakeholder_opened', 'passed_on', 'passed_on_deliveries'):
         db.execute(f'DROP TABLE {table}')
@@ -211,3 +219,18 @@ def test_upgrading_again_after_going_back_copies_what_is_there_now(tmp_path: Pat
     with closing(sqlite3.connect(aside)) as raw:
         assert raw.execute("SELECT 1 FROM people WHERE name = 'since'").fetchone()
         assert raw.execute('PRAGMA user_version').fetchone()[0] == 0
+
+
+def test_no_share_from_before_lets_comments_through(tmp_path: Path) -> None:
+    """One whose answers go straight through says nothing of comments yet."""
+    path = tmp_path / 'docket.sqlite3'
+    store = Store(path)
+    barry, dana = store.add_person('barry'), store.add_person('dana')
+    store.add_share(barry, 'desk', '/river', person_id=dana, can_answer=True, straight_through=True)
+    store.close()
+    db = sqlite3.connect(path, isolation_level=None)
+    before_feedback(db)
+    db.execute('PRAGMA user_version = 8')
+    db.close()
+    [share] = Store(path).shares_given(barry)
+    assert share['straight_through'] and not share['comments_through']
