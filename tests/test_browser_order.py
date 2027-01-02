@@ -145,9 +145,16 @@ def test_everything_fits_a_small_phone(page, live: Live, tmp_path) -> None:  # n
         card.classList.add('came-up'); const [moving] = card.getAnimations(); moving.pause(); moving.currentTime = 0;
         const wide = document.documentElement.scrollWidth; moving.finish(); return wide; }""") <= 320
     page.screenshot(path=str(tmp_path / 'one.png'))
+    # Nor while the connection is not there, whatever the corner says of it.
+    def fits_whatever_it_says() -> None:
+        for kind, words in (('', 'Not connected'), ('down', 'Reconnecting in 30 s'), ('live', 'Live')):
+            page.evaluate("async ([kind, words]) => (await import('/docket/shared/header.js')).showLink(kind, words)", [kind, words])
+            assert fits(), words
+
+    fits_whatever_it_says()
     page.get_by_role('button', name='See all').click()
     page.locator('.item-row').first.wait_for()
-    assert fits()
+    fits_whatever_it_says()
     page.get_by_label('Order of the list').select_option('newest')
     assert titles(page)[:2] == ['Long', 'Newest']
     page.screenshot(path=str(tmp_path / 'all.png'))

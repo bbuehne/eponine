@@ -37,6 +37,8 @@ version running, and `formats`, which changes whenever a message does.
 
 - On a computer, what you were reading jumped by a line when the connection was
   lost or came back, if you had scrolled down.
+- On the smallest phones, the page could be moved sideways while the
+  connection was gone.
 
 ## 0.8.0 (2027-01-01)
 

@@ -295,6 +295,9 @@ a.button.quiet { background: transparent; border-color: var(--edge); color: var(
 [data-size="phone"] #see-all { display: block; flex: none; min-height: 2.75rem; border-radius: 999px; }
 [data-size="phone"] .top { align-items: center; padding: 0.9rem 1.1rem 0.6rem; padding-top: max(0.9rem, env(safe-area-inset-top)); }
 [data-size="phone"]:is([data-at="alone"], [data-at="out"]) #see-all { display: none; }
+/* What the corner says never makes the page wider than the phone. On the smallest, a lost connection takes the name's room. */
+[data-size="phone"] .top .link { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 22.5rem) { [data-size="phone"] .top h1:has(+ .link.down) { display: none; } }
 [data-size="phone"] .page { padding: 1rem 1.1rem 6rem; }
 [data-size="phone"][data-at="panel"] :is(.rail, .queue) { display: none; }
 
