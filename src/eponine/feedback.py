@@ -296,10 +296,12 @@ class Feedback:
         """Ends what nobody dealt with, and deletes what was settled longer ago
         than its project keeps."""
         now = self.store.now()
-        waited = self.store._all("SELECT DISTINCT owner_id FROM feedback WHERE state IN ('review', 'held') AND received_at < ?",
-                                 (now - EXPIRES_AFTER_DAYS * 86400,))
-        self.store._run(f"UPDATE feedback SET state = 'expired', settled_at = ? WHERE state IN ({marks(UNSETTLED)}) AND received_at < ?",
-                        (now, *UNSETTLED, now - EXPIRES_AFTER_DAYS * 86400))
+        # A reply has its own 90 days from when it began to wait for the owner.
+        # One that never was sent goes with it: nobody reads it any more.
+        is_over = f"state IN ({marks(UNSETTLED)}) AND CASE state WHEN 'held' THEN waits_since ELSE received_at END < ?"
+        over = (*UNSETTLED, now - EXPIRES_AFTER_DAYS * 86400)
+        waited = self.store._all(f"SELECT DISTINCT owner_id FROM feedback WHERE state IN ('review', 'held') AND {is_over}", over)
+        self.store._run(f"UPDATE feedback SET state = 'expired', what = NULL, reply = NULL, settled_at = ? WHERE {is_over}", (now, *over))
         for row in waited:
             self.waits_differently(row['owner_id'])
         return sum(self.store._run('DELETE FROM feedback WHERE id = ? AND settled_at < ?',

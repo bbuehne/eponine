@@ -752,3 +752,35 @@ def test_what_began_to_wait_last_is_shown_last(world: World) -> None:  # noqa: F
     world.clock.advance(1)
     outcome(world, target, first['id'])
     assert [one['id'] for one in review(world)['messages']] == [second['id'], first['id']]
+
+
+def test_a_reply_waits_its_own_90_days_and_its_words_go_with_it(world: World) -> None:  # noqa: F811
+    store = world.http.app.state.store  # type: ignore[attr-defined]
+    connect(world)
+    share(world)
+    body = message()
+    send(world, reader(world, 'dana'), 'dana', body)
+    world.clock.advance(89 * 86400)
+    target = connect(world)
+    world.http.post(f"/v1/feedback/{body['id']}/pass-on", headers=world.as_('phone'))
+    given(world, target)
+    assert outcome(world, target, body['id'], 'question', 'Which day?').json()['held']
+    told: list[int] = []
+    world.clock.advance(89 * 86400)
+    Feedback(store, told.append).purge()
+    assert review(world)['waiting'] == 1 and told == [], 'the comment is older, its reply is not'
+    world.clock.advance(2 * 86400)
+    Feedback(store, told.append).purge()
+    row = Feedback(store).message(body['id'])
+    assert row is not None and (row['state'], row['what'], row['reply']) == ('expired', None, None)
+    assert review(world)['waiting'] == 0 and len(told) == 1
+    assert states(world, 'dana') == {body['id']: 'expired'}
+
+
+def test_only_done_needs_no_words(world: World) -> None:  # noqa: F811
+    target, device = connect(world), reader(world, 'barry')
+    for what, status in (('declined', 422), ('question', 422), ('done', 200)):
+        body = message()
+        send(world, device, 'barry', body)
+        given(world, target)
+        assert outcome(world, target, body['id'], what, ' ').status_code == status, what

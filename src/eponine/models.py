@@ -731,6 +731,12 @@ class FeedbackOutcomeIn(Strict):
     what: Literal['done', 'declined', 'question']
     text: Annotated[str, _text(4000)] = ''
 
+    @model_validator(mode='after')
+    def _says_why(self) -> FeedbackOutcomeIn:
+        if self.what != 'done' and not self.text.strip():
+            raise ValueError('declined and question need a text')
+        return self
+
 
 class FeedbackReplyIn(Strict):
     """What the owner decides on a session's reply that waits for them: whether

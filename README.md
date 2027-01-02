@@ -477,7 +477,7 @@ takes a key: `Authorization: Bearer <key>`, or the docket page's cookie.
 | Client | `GET /v1/feedback/review`, `POST /v1/feedback/{id}/pass-on`, `/dismiss`, `/reply` | Messages that wait for the project's owner, and a session's replies to them (`reply`), the 20 that have waited longest and how many there are (`waiting`), and what the owner does with each. The stream says `feedback` when something else waits. Needs `see` and `answer`. |
 | Target | `PUT /v1/targets/{id}/documents` | The documents the session looks after (`paths`, from the repository's root): feedback on one goes to it first. Only for a session that named its `repository` on connecting. |
 | Target | `POST /v1/targets/{id}/feedback/seen` | The session takes these messages (`ids`, from `feedback` in its replies), before it tells Claude. Answers which are its (`seen`): the others went to another session. Until it says so, each is offered again after two minutes, to another session if there is one. One whose session ended without an answer goes to another with `takenBefore`: it may have been acted on, so it is no instruction now. |
-| Target | `POST /v1/targets/{id}/feedback/{fid}/outcome` | What the session made of one: `done`, `declined` or `question`, with a `text` for its sender. Once. `held` says that the owner reads it first. |
+| Target | `POST /v1/targets/{id}/feedback/{fid}/outcome` | What the session made of one: `done`, `declined` or `question`, with a `text` for its sender, which only `done` can do without. Once. `held` says that the owner reads it first. |
 | Client | `GET /v1/device/{code}`, `POST /v1/device/decide` | See which machine asks, and approve or refuse it. Needs `answer`. |
 
 ## The message formats
