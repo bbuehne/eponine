@@ -34,6 +34,8 @@ MOST_UNSETTLED = 300
 MOST_A_DAY = 300
 #: The most messages a session gets at a time.
 AT_ONCE = 50
+#: The most an owner is shown at a time. They can be long, and hundreds can wait.
+SHOWN_AT_ONCE = 20
 #: What no session or owner has dealt with after this many days is over.
 EXPIRES_AFTER_DAYS = 90
 
@@ -128,8 +130,14 @@ class Feedback:
         return self.store._all('SELECT * FROM feedback WHERE person_id = ? ORDER BY received_at DESC LIMIT 500', (person_id,))
 
     def to_review(self, owner_id: int) -> list[sqlite3.Row]:
+        """The oldest that wait for an owner: the next ones follow as these are dealt with."""
         return self.store._all("SELECT f.*, p.name AS person_name FROM feedback f JOIN people p ON p.id = f.person_id"
-                               " WHERE f.owner_id = ? AND f.state = 'review' ORDER BY f.received_at", (owner_id,))
+                               " WHERE f.owner_id = ? AND f.state = 'review' ORDER BY f.received_at, f.rowid LIMIT ?",
+                               (owner_id, SHOWN_AT_ONCE))
+
+    def waiting_for(self, owner_id: int) -> int:
+        row = self.store._one("SELECT COUNT(*) FROM feedback WHERE owner_id = ? AND state = 'review'", (owner_id,))
+        return 0 if row is None else int(row[0])
 
     def _move(self, message_id: str, by: int, to: str, only_from: Iterable[str], action: str, **also: Any) -> bool:
         """One state to another, in one step: of two at once, one wins."""
@@ -171,7 +179,8 @@ class Feedback:
         """What this session is to have now. Each message goes to one: the one
         that asked, for an answer to its question; else one that looks after
         the document; else whichever asks first. One that doesn't say it has a
-        message, or ended before it answered, leaves it to another."""
+        message, or ended before it answered, leaves it to another, which is
+        told that one had it: it may have done what was asked."""
         if target['repository'] is None:
             return []
         now = self.store.now()
@@ -216,7 +225,8 @@ class Feedback:
             passed_by = None if row['passed_by'] is None else self.store.person(row['passed_by'])
             given.append({'id': row['id'], 'signed': row['signed'], 'signature': {'key': row['signer'], 'value': row['signature']},
                           'signerKey': row['signer_key'], 'person': row['person_name'], 'level': level,
-                          'passedOnBy': None if passed_by is None else passed_by['name'], 'receivedAt': row['received_at']})
+                          'passedOnBy': None if passed_by is None else passed_by['name'], 'takenBefore': bool(row['was_taken']),
+                          'receivedAt': row['received_at']})
         return given
 
     def level_now(self, row: sqlite3.Row) -> str | None:
@@ -250,7 +260,8 @@ class Feedback:
                     self.level_in(target, row['person_id']) not in STRAIGHT or not self.store.key_works(row['key_id'])):
                 self._hold_back(row)
                 continue
-            if self.store._run("UPDATE feedback SET state = 'delivered' WHERE id = ? AND given_to = ? AND state IN ('waiting', 'delivered')",
+            if self.store._run("UPDATE feedback SET state = 'delivered', was_taken = 1 WHERE id = ? AND given_to = ?"
+                               " AND state IN ('waiting', 'delivered')",
                                (one, target['id'])).rowcount > 0:
                 taken.append(row['id'])
         return taken
@@ -270,8 +281,12 @@ class Feedback:
         """Ends what nobody dealt with, and deletes what was settled longer ago
         than its project keeps."""
         now = self.store.now()
+        waited = self.store._all("SELECT DISTINCT owner_id FROM feedback WHERE state = 'review' AND received_at < ?",
+                                 (now - EXPIRES_AFTER_DAYS * 86400,))
         self.store._run(f"UPDATE feedback SET state = 'expired', settled_at = ? WHERE state IN ({marks(UNSETTLED)}) AND received_at < ?",
                         (now, *UNSETTLED, now - EXPIRES_AFTER_DAYS * 86400))
+        for row in waited:
+            self.waits_differently(row['owner_id'])
         return sum(self.store._run('DELETE FROM feedback WHERE id = ? AND settled_at < ?',
                                    (row['id'], now - self.store.retention_for(row['owner_id'], row['root']) * 86400)).rowcount
                    for row in self.store._all('SELECT id, owner_id, root FROM feedback WHERE settled_at IS NOT NULL'))

@@ -1244,7 +1244,9 @@ class Store:
             ' ON CONFLICT (id) DO UPDATE SET name = excluded.name, cwd = excluded.cwd, root = excluded.root,'
             ' repo_root = excluded.repo_root, machine = excluded.machine, project = excluded.project,'
             ' key_id = excluded.key_id, connected_at = excluded.connected_at, last_seen = excluded.last_seen,'
-            ' actions = excluded.actions, origin = excluded.origin, repository = excluded.repository, ended_at = NULL',
+            ' actions = excluded.actions, origin = excluded.origin, repository = excluded.repository, ended_at = NULL,'
+            # Those of the project it was in before are not this one's.
+            " documents = CASE WHEN targets.repository IS excluded.repository THEN targets.documents ELSE '[]' END",
             (target_id, key.person_id, tool, session_id, name, cwd, root, repo_root, machine, project, key.id,
              now, now, ','.join(name for name in EXTRA_ACTIONS if name in set(actions)), origin, repository),
         )

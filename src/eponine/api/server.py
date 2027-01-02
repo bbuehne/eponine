@@ -15,6 +15,7 @@ from fastapi import BackgroundTasks, Cookie, Depends, Header, HTTPException, Req
 from ..access import AccessGate
 from ..callers import address_of, same_origin
 from ..discord import DiscordNotices
+from ..feedback import Feedback
 from ..hub import Hub
 from ..oidc import OidcProvider
 from ..push import Pusher
@@ -357,8 +358,7 @@ class Server:
 
     def comments_changed(self, owner_id: int) -> None:
         """Tells an owner's open clients that other comments wait for them than before."""
-        waiting = self.store._one("SELECT COUNT(*) FROM feedback WHERE owner_id = ? AND state = 'review'", (owner_id,))
-        self.hub.publish(owner_id, 'feedback', {'waiting': 0 if waiting is None else int(waiting[0])})
+        self.hub.publish(owner_id, 'feedback', {'waiting': Feedback(self.store).waiting_for(owner_id)})
 
     def badges_later(self, people: Any) -> None:
         """Brings these people's app badges up to date, off the request."""

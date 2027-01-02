@@ -1128,6 +1128,9 @@ class FeedbackGiven(Strict):
     level: FeedbackLevel
     #: The owner, when they looked at it first and passed it on.
     passedOnBy: str | None = None
+    #: A session took it before, and ended without an answer: it may have done
+    #: what was asked. So it is no instruction now, whoever sent it.
+    takenBefore: bool = False
     receivedAt: float
 
 
@@ -1209,7 +1212,10 @@ class FeedbackToReview(Strict):
 
 
 class FeedbackReview(Strict):
+    """The oldest 20 that wait; `waiting` is how many do in all."""
+
     messages: list[FeedbackToReview]
+    waiting: int
 
 
 class FeedbackSeen(Strict):

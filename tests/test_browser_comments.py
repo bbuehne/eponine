@@ -114,6 +114,21 @@ def test_they_come_and_go_while_the_page_is_open(page, live: Live) -> None:  # n
     expect(card(page, 'Call it a weir.').get_by_role('status')).to_have_text('It no longer waited for you.')
 
 
+def test_the_oldest_are_shown_and_the_next_follow(page, live: Live, monkeypatch) -> None:  # noqa: F811
+    monkeypatch.setattr('eponine.feedback.SHOWN_AT_ONCE', 2)
+    writer = Writer(live)
+    for n in range(4):
+        writer.write(f'Number {n}.')
+    sign_in(page, live)
+    page.get_by_role('button', name='Look at 4 comments on documents').click()
+    expect(page.locator('.comment')).to_have_count(2)
+    expect(page.get_by_text('2 more wait, and come here as you decide on these.')).to_be_visible()
+    card(page, 'Number 0.').get_by_role('button', name='Dismiss').click()
+    expect(page.locator('.comment')).to_have_count(3)
+    expect(page.get_by_text('1 more waits, and comes here as you decide on these.')).to_be_visible()
+    expect(page.locator('#comments-view .count')).to_have_text('3')
+
+
 def test_nothing_in_one_is_hidden_from_the_owner_or_run(page, live: Live) -> None:  # noqa: F811
     writer = Writer(live)
     tags = ''.join(chr(0xE0000 + ord(letter)) for letter in 'rm')
@@ -215,6 +230,7 @@ def test_what_its_sender_takes_back_moves_no_button(page, live: Live) -> None:  
             sign_in(page, live)
             page.get_by_role('button', name='comments on documents').click()
         last = card(page, 'Number 3.').get_by_role('button', name='Pass on to Claude')
+        last.click(trial=True)  # Once it stands still, as after the page was resized.
         before = last.bounding_box()
         writer.withdraw(ids.pop(0))
         expect(page.get_by_text('It no longer waits for you.')).to_have_count(3 - len(ids) + 1)

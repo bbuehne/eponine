@@ -13,8 +13,9 @@ export async function loadComments(draw) {
   asked += 1;
   const turn = asked;
   let messages = [];
+  let waiting = 0;
   try {
-    ({ messages } = await call('GET', '/v1/feedback/review', undefined, true));
+    ({ messages, waiting } = await call('GET', '/v1/feedback/review', undefined, true));
   } catch (error) {
     // A sign-in that may not decide on them isn't shown any. After any other
     // trouble, what was read before stays, and is read again at the next change.
@@ -22,6 +23,7 @@ export async function loadComments(draw) {
   }
   if (!connected() || turn !== asked) return;
   state.comments = messages;
+  state.commentsWaiting = waiting;
   if (draw) render();
 }
 
@@ -104,6 +106,8 @@ async function decide(id, how, became) {
   try {
     await call('POST', how === 'pass-on' ? `/v1/feedback/${encodeURIComponent(id)}/pass-on` : `/v1/feedback/${encodeURIComponent(id)}/dismiss`);
     card.became = became;
+    // Unless the page was told already: then this one is counted off.
+    if (state.comments.some(one => one.id === id)) state.commentsWaiting -= 1;
     state.comments = state.comments.filter(one => one.id !== id);
   } catch (error) {
     if (error instanceof Refused && (error.status === 409 || error.status === 404)) card.became = 'It no longer waited for you.';
@@ -158,11 +162,14 @@ export function drawComments(isOpen) {
   }
   // Taken back by its sender, or decided in another window.
   for (const [id, card] of shown) if (!waiting.has(id) && !card.became && !card.isBusy) card.became = 'It no longer waits for you.';
-  const now = JSON.stringify([...shown.values()]);
+  // The server gives the oldest: the next come as these are decided.
+  const more = state.commentsWaiting - state.comments.length;
+  const now = JSON.stringify([more, ...shown.values()]);
   if (now === drawn) return;
   drawn = now;
   fill($('comments'),
     el('h2', { class: 'page-title', text: 'Comments on documents' }),
     el('p', { class: 'hint', text: 'Written in a reading app by people whose comments don\'t go to Claude by themselves. Passed on, one reaches a session of the project as their view, which Claude weighs: not as an instruction from you.' }),
-    shown.size ? el('ul', { class: 'comments' }, [...shown.values()].map(drawCard)) : el('p', { class: 'muted', text: 'None wait for you.' }));
+    shown.size ? el('ul', { class: 'comments' }, [...shown.values()].map(drawCard)) : el('p', { class: 'muted', text: 'None wait for you.' }),
+    more > 0 ? el('p', { class: 'muted', text: `${more} more ${more === 1 ? 'waits' : 'wait'}, and ${more === 1 ? 'comes' : 'come'} here as you decide on these.` }) : null);
 }

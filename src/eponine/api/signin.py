@@ -190,7 +190,9 @@ def add(app: FastAPI, server: Server) -> None:
         """Ends the key it is called with: the page's cookie, or an app's own."""
         if authorization is not None and authorization.startswith('Bearer '):
             key = store.key_for(authorization.removeprefix('Bearer ').strip())
-            if key is not None and key.kind == 'client':
+            if key is not None and key.kind != 'client':
+                raise HTTPException(403, 'only an app signs itself out; end a session\'s key where the keys are listed')
+            if key is not None:
                 store.revoke_key(key.id)
                 if store.signing_key(key.id) is not None:
                     server.devices_changed(key.person_id)

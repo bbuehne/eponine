@@ -55,6 +55,7 @@ export function forget() {
   state.review = [];
   state.stakeholder = [];
   state.comments = [];
+  state.commentsWaiting = 0;
   state.whom = null;
   state.decidedOpen = false;
   state.changeableOpen = false;

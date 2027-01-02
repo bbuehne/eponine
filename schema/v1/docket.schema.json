@@ -4,7 +4,7 @@
   "title": "Eponine messages, api 1",
   "description": "Every message Eponine takes and sends. Made from the server's own models by `python -m eponine.schema`: edit the models, not this file. A few rules are not here, as JSON Schema cannot say them: a tool's `content` and `meta` may nest at most 8 levels, the object itself being level 0 and any value inside it one level down; a number must be one JSON can carry; an id is listed once; and a date is a real one.",
   "x-api": 1,
-  "x-formats": "22ce1cc8d87b6fd9",
+  "x-formats": "35da5986a0ba9203",
   "x-endpoints": [
     {
       "method": "POST",
@@ -1617,6 +1617,11 @@
           "default": null,
           "title": "Passedonby"
         },
+        "takenBefore": {
+          "default": false,
+          "title": "Takenbefore",
+          "type": "boolean"
+        },
         "receivedAt": {
           "title": "Receivedat",
           "type": "number"
@@ -1861,6 +1866,7 @@
     },
     "FeedbackReview": {
       "additionalProperties": false,
+      "description": "The oldest 20 that wait; `waiting` is how many do in all.",
       "properties": {
         "messages": {
           "items": {
@@ -1868,10 +1874,15 @@
           },
           "title": "Messages",
           "type": "array"
+        },
+        "waiting": {
+          "title": "Waiting",
+          "type": "integer"
         }
       },
       "required": [
-        "messages"
+        "messages",
+        "waiting"
       ],
       "title": "FeedbackReview",
       "type": "object"

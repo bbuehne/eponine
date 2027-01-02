@@ -204,6 +204,18 @@ def test_one_session_gets_it_the_one_that_looks_after_the_document_first(world: 
     assert outcome(world, second, body['id']).status_code == 404, 'it is no longer its'
 
 
+def test_a_session_that_moves_to_another_project_leaves_its_documents_behind(world: World) -> None:  # noqa: F811
+    store = world.http.app.state.store  # type: ignore[attr-defined]
+    target = connect(world)
+    world.http.put(f'/v1/targets/{target}/documents', headers=world.as_('session'), json={'paths': ['docs/plan.md']})
+    assert connect(world) == target and json.loads(store.target(target)['documents']) == ['docs/plan.md'], 'the same project'
+    for repository in ('github.com/otter/other', None):
+        connect(world, repository=REPOSITORY)
+        world.http.put(f'/v1/targets/{target}/documents', headers=world.as_('session'), json={'paths': ['docs/plan.md']})
+        assert connect(world, root='/work/other', repository=repository) == target
+        assert json.loads(store.target(target)['documents']) == []
+
+
 def test_one_that_ended_before_answering_leaves_it_to_the_next(world: World) -> None:  # noqa: F811
     device, body, first = reader(world, 'barry'), message(), connect(world, 's1')
     send(world, device, 'barry', body)
@@ -214,6 +226,34 @@ def test_one_that_ended_before_answering_leaves_it_to_the_next(world: World) -> 
     assert given(world, second) == [], 'it is with the first, which may take hours'
     world.http.post(f'/v1/targets/{first}/end', headers=world.as_('session'))
     assert [one['id'] for one in given(world, second)] == [body['id']]
+
+
+def test_one_a_session_had_before_says_so_on_another_computer(world: World) -> None:  # noqa: F811
+    device, body = reader(world, 'barry'), message()
+    first, second = connect(world, 's1', machine='pc'), connect(world, 's2', machine='mac')
+    send(world, device, 'barry', body)
+    assert [one['takenBefore'] for one in given(world, first)] == [False]
+    # Offered and not taken, nothing was done with it.
+    world.clock.advance(121)
+    assert [one['takenBefore'] for one in given(world, second)] == [False]
+    assert seen(world, second, body['id']) == [body['id']]
+    world.http.post(f'/v1/targets/{second}/end', headers=world.as_('session'))
+    # It may have been acted on there. Said again each time, also while nobody takes it.
+    for _ in range(2):
+        assert [one['takenBefore'] for one in given(world, first)] == [True]
+        world.clock.advance(121)
+
+
+def test_what_waits_for_the_owner_wakes_no_session(world: World, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    connect(world)
+    share(world)
+    dana, barry = reader(world, 'dana'), reader(world, 'barry')
+    woken: list[str] = []
+    monkeypatch.setattr(world.http.app.state.hub, 'wake_target', woken.append)  # type: ignore[attr-defined]
+    send(world, dana, 'dana', message())
+    assert woken == []
+    send(world, barry, 'barry', message())
+    assert len(woken) == 1
 
 
 def test_a_reply_goes_to_the_session_that_asked(world: World) -> None:  # noqa: F811
@@ -281,6 +321,9 @@ def test_a_feedback_key_does_nothing_else_and_ends_itself(world: World) -> None:
     assert device['feedbackOnly'] is True
     assert world.http.post('/v1/signout', headers=app).json() == {'ended': True}
     assert world.http.get('/v1/feedback', headers=app).status_code == 401
+    # A session's key isn't ended so, and is told that it wasn't.
+    assert world.http.post('/v1/signout', headers=world.as_('session')).status_code == 403
+    assert world.http.get(f'/v1/targets/{target}/responses', headers=world.as_('session')).status_code == 200
 
 
 def test_an_app_signs_in_for_feedback_alone(world: World) -> None:  # noqa: F811
@@ -384,7 +427,8 @@ def test_what_may_no_longer_go_straight_waits_for_the_owner_and_holds_up_nothing
     send(world, barry, 'barry', mine)
     assert [one['id'] for one in given(world, target)] == [mine['id']]
     assert set(states(world, 'dana').values()) == {'review'}
-    assert len(world.http.get('/v1/feedback/review', headers=world.as_('phone')).json()['messages']) == 51
+    assert len(world.http.get('/v1/feedback/review', headers=world.as_('phone')).json()['messages']) == 20
+    assert world.http.get('/v1/feedback/review', headers=world.as_('phone')).json()['waiting'] == 51
     world.http.post(f'/v1/shares/{made}/remove', headers=world.as_('phone'))
     first = next(iter(states(world, 'dana')))
     assert world.http.post(f'/v1/feedback/{first}/pass-on', headers=world.as_('phone')).json()['state'] == 'waiting'
@@ -407,6 +451,14 @@ def test_what_nobody_deals_with_ends(world: World) -> None:  # noqa: F811
     world.clock.advance(91 * 86400)
     Feedback(store).purge()
     assert states(world, 'barry') == {body['id']: 'expired'}
+    # An owner for whom one waited is told, and only they.
+    share(world)
+    send(world, reader(world, 'dana'), 'dana', message())
+    world.clock.advance(91 * 86400)
+    told: list[int] = []
+    Feedback(store, told.append).purge()
+    Feedback(store, told.append).purge()
+    assert told == [1]
 
 
 def test_taken_back_it_leaves_no_words_and_still_counts(world: World, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811

@@ -392,6 +392,10 @@ whose project each one is, and the owner is part of what it signs.
 A message whose sender has lost that right since, or whose device was signed
 out, waits for the owner instead. One that nobody deals with for 90 days ends.
 
+If a session ends before it answers, another gets the message, and is told that
+one had it. It may have been acted on already, so even your own request then
+counts as something to look into, and the agent is to ask you first.
+
 Everyone a project is shared with, those who only read included, sees its
 repository's full name. Nobody can send more than 300 messages a day.
 
@@ -464,9 +468,9 @@ takes a key: `Authorization: Bearer <key>`, or the docket page's cookie.
 | Feedback app | `POST /v1/feedback` | Send one message on a passage: `signed`, a `FeedbackMessage` as JSON text, and this device's `signature` over it. Answers how it stands; sending the same one again does nothing more. 404 for a repository and owner that aren't the person's or shared with them. |
 | Feedback app | `GET /v1/feedback` | The person's own messages: how each stands, and what a session answered. |
 | Feedback app | `POST /v1/feedback/{id}/withdraw` | Take one back, while no session has it. |
-| Client | `GET /v1/feedback/review`, `POST /v1/feedback/{id}/pass-on`, `/dismiss` | Messages that wait for the project's owner, and what the owner does with each. The stream says `feedback` when something else waits. Needs `see` and `answer`. |
+| Client | `GET /v1/feedback/review`, `POST /v1/feedback/{id}/pass-on`, `/dismiss` | Messages that wait for the project's owner, the oldest 20 and how many there are (`waiting`), and what the owner does with each. The stream says `feedback` when something else waits. Needs `see` and `answer`. |
 | Target | `PUT /v1/targets/{id}/documents` | The documents the session looks after (`paths`, from the repository's root): feedback on one goes to it first. Only for a session that named its `repository` on connecting. |
-| Target | `POST /v1/targets/{id}/feedback/seen` | The session takes these messages (`ids`, from `feedback` in its replies), before it tells Claude. Answers which are its (`seen`): the others went to another session. Until it says so, each is offered again after two minutes, to another session if there is one. |
+| Target | `POST /v1/targets/{id}/feedback/seen` | The session takes these messages (`ids`, from `feedback` in its replies), before it tells Claude. Answers which are its (`seen`): the others went to another session. Until it says so, each is offered again after two minutes, to another session if there is one. One whose session ended without an answer goes to another with `takenBefore`: it may have been acted on, so it is no instruction now. |
 | Target | `POST /v1/targets/{id}/feedback/{fid}/outcome` | What the session made of one: `done`, `declined` or `question`, with a `text` for its sender. Once. |
 | Client | `GET /v1/device/{code}`, `POST /v1/device/decide` | See which machine asks, and approve or refuse it. Needs `answer`. |
 

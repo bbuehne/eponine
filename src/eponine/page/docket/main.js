@@ -71,8 +71,8 @@ function draw() {
   showWatching(!$('settings').hidden);
   $('comments').hidden = view.panel !== 'comments' || at !== 'panel';
   drawComments(!$('comments').hidden);
-  $('to-comments').hidden = !state.comments.length;
-  $('to-comments').textContent = `Look at ${countOfComments(state.comments.length)}`;
+  $('to-comments').hidden = !state.commentsWaiting;
+  $('to-comments').textContent = `Look at ${countOfComments(state.commentsWaiting)}`;
   $('project-head').hidden = view.panel !== 'project' || at !== 'panel';
   $('open-settings').setAttribute('aria-pressed', String(at === 'panel' && view.panel === 'settings'));
   drawTop(at, entries, projects);

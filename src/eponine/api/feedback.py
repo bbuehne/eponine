@@ -75,8 +75,10 @@ def add(app: FastAPI, server: Server) -> None:
             raise HTTPException(429, 'too many messages wait already, or were sent today')
         if not feedback.add(key, message.model_dump(by_alias=True), body.signed, body.signature, project):
             raise HTTPException(409, 'this id was used for another message')
-        wake(project['owner_id'], project['repository'])
-        return view(message.id)
+        status = view(message.id)
+        if status['state'] == 'waiting':  # Else it waits for the owner, and no session has anything to read.
+            wake(project['owner_id'], project['repository'])
+        return status
 
     @app.get('/v1/feedback', response_model=FeedbackStatuses)
     def list_sent(key: Annotated[Key, Depends(feeding)]) -> dict[str, Any]:
@@ -112,7 +114,7 @@ def add(app: FastAPI, server: Server) -> None:
                     'project': server.project_name_of(row['root']), 'follows': follows,
                     'receivedAt': row['received_at'], 'message': message}
 
-        return {'messages': [shown(row) for row in feedback.to_review(key.person_id)]}
+        return {'messages': [shown(row) for row in feedback.to_review(key.person_id)], 'waiting': feedback.waiting_for(key.person_id)}
 
     def owned(message_id: str, key: Key) -> Any:
         row = feedback.message(message_id)

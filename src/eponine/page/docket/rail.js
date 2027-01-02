@@ -32,8 +32,8 @@ export function drawRail(entries, projects) {
       else render();
     })));
   // Only while some wait, or are being looked at: most people never have any.
-  $('comments-view').hidden = !state.comments.length && !isOpen;
-  fill($('comments-view'), view('comments', 'Comments', state.comments.length, isOpen, '', () => openComments()));
+  $('comments-view').hidden = !state.commentsWaiting && !isOpen;
+  fill($('comments-view'), view('comments', 'Comments', state.commentsWaiting, isOpen, '', () => openComments()));
   $('projects').hidden = !projects.length;
   fill($('project-chips'), ...projects.map(project => view(project.key, project.label, waiting.filter(one => one.project.key === project.key).length,
     project.key === chosen, ` project-chip pc-${colorOf(project.key)}`, () => showProject(project.key === chosen ? null : project.key))));

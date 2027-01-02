@@ -76,7 +76,7 @@ def create_app(db_path: str | Path, now: Callable[[], float] = time.time, access
                 # left: the next round tries again.
                 try:
                     store.purge()
-                    Feedback(store).purge()
+                    Feedback(store, server.comments_changed).purge()
                     for person_id, project in store.forget_issue_lists():
                         server.hub.publish_lists(person_id, {'project': project})
                     server.badges_later(store.people_with_apps())  # Sessions taken for ended no longer count.

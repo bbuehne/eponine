@@ -424,6 +424,7 @@ def add_feedback(db: sqlite3.Connection) -> None:
   asked_by TEXT,
   given_to TEXT,
   offered_at REAL,
+  was_taken INTEGER NOT NULL DEFAULT 0,
   what TEXT,
   reply TEXT,
   replied_at REAL,
