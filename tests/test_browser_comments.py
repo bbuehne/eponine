@@ -276,6 +276,28 @@ def test_words_cannot_be_pushed_out_of_sight_or_carried_unseen(page, live: Live)
     look(page, 'comments-pushed')
 
 
+def test_losing_the_connection_moves_nothing_that_is_being_read(page, live: Live) -> None:  # noqa: F811
+    writer = Writer(live)
+    for n in range(4):
+        writer.write(f'Number {n}.')
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    sign_in(page, live)
+    expect(page.locator('#link')).to_have_text('Live')
+    page.get_by_role('button', name='comments on documents').click()
+    last = card(page, 'Number 3.').get_by_role('button', name='Pass on to Claude')
+    last.wait_for()
+    # Not to the very end: there the browser has no room to scroll further.
+    page.evaluate("async () => { scrollTo(0, 600); await new Promise(done => setTimeout(done, 300)); }")
+    before, rail = last.bounding_box(), "document.querySelector('#rail').getBoundingClientRect().y + scrollY"
+    high = page.evaluate(rail)
+    # As live.js says it: words that take one more line in the corner, and then one less.
+    for kind, words, moves in (('down', 'Reconnecting in 30 s', True), ('live', 'Live', False)):
+        page.evaluate("async ([kind, words]) => { (await import('/docket/shared/header.js')).showLink(kind, words);"
+                      " await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); }", [kind, words])
+        assert (page.evaluate(rail) > high) == moves, 'the line is there, or not'
+        assert last.bounding_box() == before
+
+
 def test_what_its_sender_takes_back_moves_no_button(page, live: Live) -> None:  # noqa: F811
     writer = Writer(live)
     ids = [writer.write(f'Number {n}.') for n in range(4)]

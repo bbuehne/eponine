@@ -33,6 +33,11 @@ version running, and `formats`, which changes whenever a message does.
 - The database gains a table and four columns when the server starts
   (change 9).
 
+### Fixed
+
+- On a computer, what you were reading jumped by a line when the connection was
+  lost or came back, if you had scrolled down.
+
 ## 0.8.0 (2027-01-01)
 
 ### Added
