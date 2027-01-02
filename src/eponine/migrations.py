@@ -400,8 +400,9 @@ def add_watcher(db: sqlite3.Connection) -> None:
 
 def add_feedback(db: sqlite3.Connection) -> None:
     """Feedback on documents, what a session says of itself to get it, and
-    whether a share lets comments go to a session without its owner's OK: none
-    that was there before does."""
+    whether a share lets its person send any, and lets them go to a session
+    without its owner's OK: none that was there before does either."""
+    db.execute('ALTER TABLE shares ADD COLUMN can_comment INTEGER NOT NULL DEFAULT 0')
     db.execute('ALTER TABLE shares ADD COLUMN comments_through INTEGER NOT NULL DEFAULT 0')
     db.execute('ALTER TABLE targets ADD COLUMN repository TEXT')
     db.execute("ALTER TABLE targets ADD COLUMN documents TEXT NOT NULL DEFAULT '[]'")
@@ -425,6 +426,7 @@ def add_feedback(db: sqlite3.Connection) -> None:
   given_to TEXT,
   offered_at REAL,
   was_taken INTEGER NOT NULL DEFAULT 0,
+  waits_since REAL,
   what TEXT,
   reply TEXT,
   replied_at REAL,

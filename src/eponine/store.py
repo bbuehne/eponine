@@ -439,16 +439,19 @@ class Store:
     def add_share(self, owner_id: int, machine: str, root: str, *, person_id: int | None = None,
                   team_id: int | None = None, can_answer: bool = False, straight_through: bool = False,
                   stakeholder: bool = False, can_upload: bool = False, everything: bool = False,
-                  comments_through: bool = False) -> int:
+                  can_comment: bool | None = None, comments_through: bool = False) -> int:
         """A share of a project's sessions; or, with `stakeholder`, of its
         stakeholder questions alone, granting nothing over its sessions; or,
-        with `everything`, of every project's sessions, whatever the root."""
+        with `everything`, of every project's sessions, whatever the root.
+        `can_comment`, for one person: None leaves it as it was, or off."""
         if everything:
             machine = root = ''
         if stakeholder:
             can_answer = straight_through = False
         straight_through = can_answer and straight_through
-        comments_through = straight_through and comments_through
+        if person_id is None:
+            can_comment = False
+        comments_through = straight_through and bool(can_comment) and comments_through
         # Shared again with the same person or team: the share changes to what
         # is asked now. (Being a stakeholder is another share of its own.)
         for known in self._all('SELECT * FROM shares WHERE owner_id = ? AND machine = ? AND person_id IS ? AND team_id IS ?'
@@ -456,37 +459,41 @@ class Store:
                                (owner_id, machine, person_id, team_id, int(stakeholder), int(everything))):
             if same_project(known['root'], root):
                 if not self._run('UPDATE shares SET can_answer = ?, straight_through = ?, comments_through = ?,'
-                                 ' can_upload = ? WHERE id = ?',
+                                 ' can_upload = ?, can_comment = COALESCE(?, can_comment) WHERE id = ?',
                                  (int(can_answer), int(straight_through), int(comments_through), int(can_upload),
-                                  known['id'])).rowcount:
+                                  None if can_comment is None else int(can_comment), known['id'])).rowcount:
                     continue  # Removed at this moment: it is made anew.
                 if bool(known['can_answer']) != can_answer:
                     self.answerers_changed(owner_id)
                 self.audit('share.change', person_id=owner_id, detail={'share': known['id'], 'answer': can_answer,
-                                                                       'through': straight_through, 'comments': comments_through,
+                                                                       'through': straight_through, 'comment': can_comment,
+                                                                       'comments': comments_through,
                                                                        'upload': can_upload})
                 return int(known['id'])
         cursor = self._run(
             'INSERT INTO shares (owner_id, machine, root, person_id, team_id, can_answer, straight_through, created_at,'
-            ' stakeholder, can_upload, everything, comments_through) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            ' stakeholder, can_upload, everything, can_comment, comments_through) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             (owner_id, machine, root, person_id, team_id, int(can_answer), int(straight_through),
-             self.now(), int(stakeholder), int(can_upload), int(everything), int(comments_through)))
+             self.now(), int(stakeholder), int(can_upload), int(everything), int(bool(can_comment)), int(comments_through)))
         share_id = int(cursor.lastrowid or 0)
         self.audit('share.add', person_id=owner_id, detail={'share': share_id, 'machine': machine, 'root': root,
                                                             'person': person_id, 'team': team_id,
                                                             'answer': can_answer, 'through': straight_through,
-                                                            'comments': comments_through,
+                                                            'comment': bool(can_comment), 'comments': comments_through,
                                                             'stakeholder': stakeholder, 'upload': can_upload,
                                                             'everything': everything})
         return share_id
 
-    def let_comments_through(self, share_id: int, owner_id: int, through: bool) -> bool:
-        """Turns this one switch, and nothing else of the share. False when
-        its answers don't go straight through, or no longer do."""
-        turned = self._run('UPDATE shares SET comments_through = ? WHERE id = ? AND owner_id = ? AND straight_through = 1',
-                           (int(through), share_id, owner_id)).rowcount > 0
+    def let_comment(self, share_id: int, owner_id: int, allowed: bool, through: bool) -> bool:
+        """Whether a share's person may send comments, and whether those go
+        straight through: nothing else of the share. False for a team's, and
+        for `through` when its answers don't go straight through, or no longer do."""
+        through = allowed and through
+        turned = self._run('UPDATE shares SET can_comment = ?, comments_through = ? WHERE id = ? AND owner_id = ?'
+                           ' AND person_id IS NOT NULL AND (straight_through = 1 OR NOT ?)',
+                           (int(allowed), int(through), share_id, owner_id, int(through))).rowcount > 0
         if turned:
-            self.audit('share.comments', person_id=owner_id, detail={'share': share_id, 'comments': through})
+            self.audit('share.comments', person_id=owner_id, detail={'share': share_id, 'comment': allowed, 'comments': through})
         return turned
 
     def people_of_share(self, share: sqlite3.Row) -> list[int]:
@@ -525,7 +532,7 @@ class Store:
         answer) through a share. None when it isn't theirs to see. Several
         shares reaching one person combine: the most generous wins."""
         if target['person_id'] == person_id:
-            return {'role': 'owner', 'answer': True, 'through': True, 'comments': True}
+            return {'role': 'owner', 'answer': True, 'through': True}
         root = project_of(target)
         found = None
         for share in self.shares_reaching(person_id):
@@ -534,17 +541,16 @@ class Store:
             if not share['everything'] and (share['machine'] != target['machine']
                                             or not same_project(share['root'], root)):
                 continue
-            found = found or {'role': 'shared', 'answer': False, 'through': False, 'comments': False,
+            found = found or {'role': 'shared', 'answer': False, 'through': False,
                               'owner': share['owner_name'],
                               'muted': self.is_muted(person_id, target)}
             found['answer'] = found['answer'] or bool(share['can_answer'])
             found['through'] = found['through'] or bool(share['straight_through'])
-            found['comments'] = found['comments'] or bool(share['comments_through'])
         return found
 
     def visible_targets(self, person_id: int) -> list[tuple[sqlite3.Row, dict[str, Any]]]:
         """A person's own targets, then those shared with them."""
-        seen = [(target, {'role': 'owner', 'answer': True, 'through': True, 'comments': True})
+        seen = [(target, {'role': 'owner', 'answer': True, 'through': True})
                 for target in self.targets_of(person_id)]
         owners = {share['owner_id'] for share in self.shares_reaching(person_id)} - {person_id}
         for owner in owners:

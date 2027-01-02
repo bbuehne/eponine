@@ -30,7 +30,8 @@ class Writer:
             self.target = http.post('/v1/targets', json={
                 'tool': 'cc-docket', 'session': 's1', 'name': 'bookshelf', 'cwd': '/home/barry/river', 'root': '/home/barry/river',
                 'project': '/home/barry/river', 'machine': 'desk', 'repository': REPOSITORY}).json()['target']
-        self.share = live.store.add_share(1, 'desk', '/home/barry/river', person_id=self.dana, can_answer=True, straight_through=True, **share)
+        self.share = live.store.add_share(1, 'desk', '/home/barry/river', person_id=self.dana, can_answer=True, straight_through=True,
+                                          **{'can_comment': True, **share})
         live.store.add_key(self.dana, "dana's reader", 'client', {'feedback'}, 'dkc_dana')
         with self.http() as http:
             http.put('/v1/signing-key', json={'publicKey': self.device.public}).raise_for_status()
@@ -59,6 +60,12 @@ class Writer:
     def told(self) -> list[dict]:
         with httpx2.Client(base_url=self.live.url, headers=self.live.as_session()) as http:
             return http.get(f'/v1/targets/{self.target}/responses', params={'wait': 0}).json()['feedback']
+
+
+def answer(writer: Writer, message_id: str, what: str, text: str) -> None:
+    with httpx2.Client(base_url=writer.live.url, headers=writer.live.as_session()) as http:
+        http.post(f'/v1/targets/{writer.target}/feedback/seen', json={'ids': [message_id]}).raise_for_status()
+        http.post(f'/v1/targets/{writer.target}/feedback/{message_id}/outcome', json={'what': what, 'text': text}).raise_for_status()
 
 
 def card(page, words: str):
@@ -129,6 +136,35 @@ def test_the_oldest_are_shown_and_the_next_follow(page, live: Live, monkeypatch)
     expect(page.locator('#comments-view .count')).to_have_text('3')
 
 
+def test_claudes_reply_waits_until_the_owner_sends_it(page, live: Live) -> None:  # noqa: F811
+    writer = Writer(live)
+    first, second = writer.write('Another day, please.'), writer.write('Call it a weir.')
+    sign_in(page, live)
+    page.get_by_role('button', name='Look at 2 comments on documents').click()
+    for words in ('Another day, please.', 'Call it a weir.'):
+        card(page, words).get_by_role('button', name='Pass on to Claude').click()
+        expect(card(page, words).get_by_role('status')).to_have_text('Passed on.')
+    assert {one['id'] for one in writer.told()} == {first, second}
+    for one, what, text in ((first, 'question', 'Is it for\u200b Acme?'), (second, 'done', '')):
+        answer(writer, one, what, text)
+    # A card of its own, below the comment that was passed on.
+    asks = card(page, 'Claude asks dana')
+    for words in ('They wrote', 'Another day, please.', 'Is it for'):
+        expect(asks).to_contain_text(words)
+    expect(asks.locator('.hidden-letter')).to_have_text(['U+200B'])
+    expect(page.locator('.comment')).to_have_count(4)
+    look(page, 'comments-replies')
+    asks.get_by_role('button', name='Don\'t send').click()
+    expect(asks.get_by_role('status')).to_have_text('Not sent.')
+    done = card(page, 'Claude\'s reply to dana')
+    expect(done).to_contain_text('Claude says that it is done, and no more.')
+    done.get_by_role('button', name='Send the reply').click()
+    expect(done.get_by_role('status')).to_have_text('Sent.')
+    with writer.http() as http:
+        told = {one['id']: (one['state'], one['what']) for one in http.get('/v1/feedback').json()['messages']}
+    assert told == {first: ('dismissed', None), second: ('answered', 'done')}
+
+
 def test_nothing_in_one_is_hidden_from_the_owner_or_run(page, live: Live) -> None:  # noqa: F811
     writer = Writer(live)
     tags = ''.join(chr(0xE0000 + ord(letter)) for letter in 'rm')
@@ -166,37 +202,55 @@ def test_on_a_phone(page, live: Live) -> None:  # noqa: F811
     look(page, 'phone-all')
 
 
-def test_the_switch_on_a_share(page, live: Live) -> None:  # noqa: F811
-    writer = Writer(live)
+def test_the_switches_on_a_share(page, live: Live) -> None:  # noqa: F811
+    writer = Writer(live, can_comment=False)
     writer.ask()
     sign_in(page, live)
     page.locator('.project-chip', has_text='river').click()
     page.locator('#about-project').get_by_role('button').click()
-    switch = page.get_by_label('Comments from dana go straight to Claude')
-    expect(switch).not_to_be_checked()
+    may = page.get_by_label('dana may send comments on documents')
+    through = page.get_by_label('Comments from dana go straight to Claude')
+    expect(may).not_to_be_checked()
+    expect(through).to_be_hidden()
+    with page.expect_response('**/comments'):
+        may.check()
+    expect(through).to_be_visible()
+    expect(through).not_to_be_checked()
     look(page, 'sharing')
     with page.expect_response('**/comments'):
-        switch.check()
+        through.check()
+    expect(through).to_be_enabled()
     writer.write('Another day, please.')
     assert [one['level'] for one in writer.told()] == ['trusted']
+    # Off, it takes the second with it.
     with page.expect_response('**/comments'):
-        switch.uncheck()
-    assert not live.store.share(writer.share)['comments_through']
-    # Made anew with the form, it is off unless chosen.
+        may.uncheck()
+    expect(through).to_be_hidden()
+    share = live.store.share(writer.share)
+    assert share is not None and not share['can_comment'] and not share['comments_through']
+    # Refused, the box says how it stands.
+    page.route('**/comments', lambda route: route.fulfill(status=409, json={'detail': 'not now'}))
+    may.click()
+    page.get_by_text('not now').wait_for()
+    expect(may).not_to_be_checked()
+    page.unroute('**/comments')
+    # Made anew with the form, each is off unless chosen.
     for choose in (False, True):
         page.get_by_label('Person', exact=True).fill('dana')
         page.get_by_label('Can answer').check()
         page.get_by_label('Answers go straight to Claude').check()
         if choose:
-            page.get_by_label('And so do their comments on documents').check()
+            page.get_by_label('Can send comments on documents').check()
+            page.get_by_label('Comments go straight to Claude too').check()
         with page.expect_response('**/v1/shares'):
             page.get_by_role('button', name='Share', exact=True).click()
         # Drawn anew once it is shared: before that, what is typed next would be lost.
         expect(page.get_by_label('Person', exact=True)).to_have_value('')
-        expect(page.get_by_label('Comments from dana go straight to Claude')).to_be_checked(checked=choose)
+        expect(may).to_be_checked(checked=choose)
+        expect(through).to_be_checked(checked=choose)
 
 
-def test_someone_whose_answers_wait_has_no_switch(page, live: Live) -> None:  # noqa: F811
+def test_someone_whose_answers_wait_has_no_second_switch(page, live: Live) -> None:  # noqa: F811
     writer = Writer(live)
     live.store.add_share(1, 'desk', '/home/barry/river', person_id=writer.dana, can_answer=True)
     writer.ask()
@@ -204,7 +258,8 @@ def test_someone_whose_answers_wait_has_no_switch(page, live: Live) -> None:  # 
     page.locator('.project-chip', has_text='river').click()
     page.locator('#about-project').get_by_role('button').click()
     page.get_by_text('answers, with your OK').wait_for()
-    expect(page.get_by_label('Comments from dana go straight to Claude')).to_have_count(0)
+    expect(page.get_by_label('dana may send comments on documents')).to_be_checked()
+    expect(page.get_by_label('Comments from dana go straight to Claude')).to_be_hidden()
 
 
 def test_words_cannot_be_pushed_out_of_sight_or_carried_unseen(page, live: Live) -> None:  # noqa: F811

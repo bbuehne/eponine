@@ -71,7 +71,7 @@ def states(world: World, name: str) -> dict[str, str]:  # noqa: F811
 
 def share(world: World, **fields) -> int:  # noqa: F811
     answer = world.http.post('/v1/shares', headers=world.as_('phone'),
-                             json={'machine': 'desktop', 'root': ROOT, 'person': 'dana', **fields})
+                             json={'machine': 'desktop', 'root': ROOT, 'person': 'dana', 'canComment': True, **fields})
     assert answer.status_code == 200, answer.text
     return answer.json()['id']
 
@@ -390,7 +390,7 @@ def test_whose_project_it_is_for_is_the_senders_to_say(world: World) -> None:  #
     theirs = connect(world, 'x', '/home/dana/river', who='dana session')
     assert world.http.post('/v1/shares', headers=world.as_('dana page'), json={
         'machine': 'desktop', 'root': '/home/dana/river', 'person': 'barry', 'canAnswer': True, 'straightThrough': True,
-        'commentsThrough': True}).status_code == 200
+        'canComment': True, 'commentsThrough': True}).status_code == 200
     # Before the owner has a session of their own, too.
     assert send(world, device, 'barry', message()).status_code == 404
     mine = connect(world)
@@ -493,11 +493,14 @@ def test_someone_no_longer_shared_with_does_not_read_the_answer(world: World) ->
     world.http.post(f'/v1/shares/{made}/remove', headers=world.as_('phone'))
     assert outcome(world, target, body['id'], text='private').status_code == 200
     [told] = world.http.get('/v1/feedback', headers=world.as_('dana app')).json()['messages']
-    assert told['state'] == 'answered' and not told['text']
+    # As far as they are told, a session has it. The owner can read the reply, and decide.
+    assert (told['state'], told['what'], told['text'], told['at']) == ('delivered', None, None, None)
+    [waits] = world.http.get('/v1/feedback/review', headers=world.as_('phone')).json()['messages']
+    assert waits['reply']['text'] == 'private' and waits['level'] is None
 
 
 def switch(world: World, share_id: int, through: bool, who: str = 'phone'):  # noqa: F811
-    return world.http.post(f'/v1/shares/{share_id}/comments', headers=world.as_(who), json={'through': through})
+    return world.http.post(f'/v1/shares/{share_id}/comments', headers=world.as_(who), json={'allowed': True, 'through': through})
 
 
 def test_comments_go_straight_only_once_their_own_switch_is_on(world: World) -> None:  # noqa: F811
@@ -519,7 +522,8 @@ def test_comments_go_straight_only_once_their_own_switch_is_on(world: World) -> 
 
 def test_the_switch_is_the_owners_and_only_for_answers_that_go_straight_through(world: World) -> None:  # noqa: F811
     connect(world)
-    for fields in ({'commentsThrough': True}, {'canAnswer': True, 'commentsThrough': True}):
+    for fields in ({'commentsThrough': True}, {'canAnswer': True, 'canComment': True, 'commentsThrough': True},
+                   {'canAnswer': True, 'straightThrough': True, 'commentsThrough': True}):
         assert world.http.post('/v1/shares', headers=world.as_('phone'), json={
             'machine': 'desktop', 'root': ROOT, 'person': 'dana', **fields}).status_code == 400
     made = share(world, canAnswer=True)
@@ -543,11 +547,11 @@ def test_of_two_shares_only_the_one_with_the_switch_lets_comments_through(world:
     reader(world, 'dana')
     barry, dana = store.person_by_name('barry')['id'], store.person_by_name('dana')['id']
     share(world, canAnswer=True, straightThrough=True)
-    other = store.add_share(barry, '', '', person_id=dana, everything=True)
+    other = store.add_share(barry, '', '', person_id=dana, everything=True, can_comment=True)
     feedback = Feedback(store)
     [target] = store.targets_of(barry)
     assert feedback.level_in(target, dana) == 'contributor'
-    store.add_share(barry, '', '', person_id=dana, everything=True, can_answer=True, straight_through=True, comments_through=True)
+    store.add_share(barry, '', '', person_id=dana, everything=True, can_answer=True, straight_through=True, can_comment=True, comments_through=True)
     assert feedback.level_in(target, dana) == 'trusted'
     store.remove_share(other, barry)
     assert feedback.level_in(target, dana) == 'contributor'
@@ -620,3 +624,131 @@ def test_what_was_offered_and_not_taken_is_looked_at_again_when_it_is(world: Wor
     world.http.post(f"/v1/feedback/{late['id']}/pass-on", headers=world.as_('phone'))
     [got] = given(world, target)
     assert got['passedOnBy'] == 'barry' and seen(world, target, late['id']) == [late['id']]
+
+
+def allow(world: World, share_id: int, allowed: bool, through: bool = False):  # noqa: F811
+    return world.http.post(f'/v1/shares/{share_id}/comments', headers=world.as_('phone'), json={'allowed': allowed, 'through': through})
+
+
+@pytest.mark.parametrize('fields', [{}, {'stakeholder': True}, {'canAnswer': True, 'straightThrough': True}, {'everything': True, 'machine': None, 'root': None}])
+def test_only_those_the_owner_switches_on_may_send_any(world: World, fields: dict) -> None:  # noqa: F811
+    connect(world)
+    device = reader(world, 'dana')
+    projects = lambda: world.http.get('/v1/feedback/projects', headers=world.as_('dana app')).json()['projects']  # noqa: E731
+    answer = world.http.post('/v1/shares', headers=world.as_('phone'), json={'machine': 'desktop', 'root': ROOT, 'person': 'dana', **fields})
+    assert answer.status_code == 200 and answer.json()['canComment'] is False
+    # Nor do they learn which repository it is: as if there were none.
+    refused, unknown = send(world, device, 'dana', message()), send(world, device, 'dana', message(repository='github.com/otter/none'))
+    assert refused.status_code == unknown.status_code == 404 and refused.json() == unknown.json() and projects() == []
+    made = answer.json()['id']
+    on = allow(world, made, True).json()
+    assert on['canComment'] is True and on['commentsThrough'] is False
+    assert send(world, device, 'dana', message()).json()['state'] == 'review' and len(projects()) == 1
+    # Shared again by something that says nothing of comments, it stays.
+    again = world.http.post('/v1/shares', headers=world.as_('phone'), json={'machine': 'desktop', 'root': ROOT, 'person': 'dana', **fields})
+    assert again.json()['id'] == made and again.json()['canComment'] is True
+    assert allow(world, made, False).json()['canComment'] is False
+    assert send(world, device, 'dana', message()).status_code == 404 and projects() == []
+
+
+def test_switched_off_nothing_more_goes_to_a_session_by_itself(world: World) -> None:  # noqa: F811
+    target, device = connect(world), reader(world, 'dana')
+    made = share(world, canAnswer=True, straightThrough=True, commentsThrough=True)
+    body = message()
+    send(world, device, 'dana', body)
+    off = allow(world, made, False, through=True).json()
+    assert (off['canComment'], off['commentsThrough']) == (False, False)
+    assert given(world, target) == []
+    # What they sent while they could is the owner's to read, or not.
+    [waits] = world.http.get('/v1/feedback/review', headers=world.as_('phone')).json()['messages']
+    assert waits['id'] == body['id'] and waits['level'] is None
+    assert allow(world, made, True).json()['commentsThrough'] is False, 'the second switch does not come back with the first'
+
+
+def test_a_team_is_not_switched_on(world: World) -> None:  # noqa: F811
+    connect(world)
+    store = world.http.app.state.store  # type: ignore[attr-defined]
+    barry, dana = store.person_by_name('barry')['id'], store.person_by_name('dana')['id']
+    device, team = reader(world, 'dana'), store.add_team('lighting')
+    for person in (barry, dana):
+        store.set_member(team, person, is_admin=False)
+    body = {'machine': 'desktop', 'root': ROOT, 'team': team, 'canAnswer': True, 'straightThrough': True}
+    assert world.http.post('/v1/shares', headers=world.as_('phone'), json={**body, 'canComment': True}).status_code == 400
+    made = world.http.post('/v1/shares', headers=world.as_('phone'), json=body).json()['id']
+    assert allow(world, made, True).status_code == 409 and send(world, device, 'dana', message()).status_code == 404
+    # What only the team's share gives adds nothing to what a person was switched on with.
+    share(world)
+    assert send(world, device, 'dana', message()).json()['level'] == 'reader'
+
+
+def review(world: World) -> dict:  # noqa: F811
+    return world.http.get('/v1/feedback/review', headers=world.as_('phone')).json()
+
+
+def reply(world: World, message_id: str, is_sent: bool, who: str = 'phone'):  # noqa: F811
+    return world.http.post(f'/v1/feedback/{message_id}/reply', headers=world.as_(who), json={'send': is_sent})
+
+
+@pytest.mark.parametrize('is_sent', [True, False])
+def test_a_reply_to_someone_whose_comments_wait_does_too(world: World, is_sent: bool) -> None:  # noqa: F811
+    target, device, body = connect(world), reader(world, 'dana'), message()
+    share(world, canAnswer=True, straightThrough=True)
+    send(world, device, 'dana', body)
+    world.http.post(f"/v1/feedback/{body['id']}/pass-on", headers=world.as_('phone'))
+    assert reply(world, body['id'], True).status_code == 409, 'there is none yet'
+    given(world, target)
+    seen(world, target, body['id'])
+    told = outcome(world, target, body['id'], 'question', 'Is it for Acme?').json()
+    assert (told['held'], told['state'], told['text']) == (True, 'delivered', None)
+    assert outcome(world, target, body['id']).status_code == 409, 'answered once'
+
+    def theirs() -> tuple:
+        [one] = world.http.get('/v1/feedback', headers=world.as_('dana app')).json()['messages']
+        return one['state'], one['what'], one['text']
+
+    assert theirs() == ('delivered', None, None)
+    waiting = review(world)
+    assert waiting['waiting'] == 1 and waiting['messages'][0]['reply'] | {'at': 0} == {'what': 'question', 'text': 'Is it for Acme?', 'at': 0}
+    for who in ('dana', 'dana app', 'session'):
+        if who in world.keys:
+            assert reply(world, body['id'], True, who).status_code in (403, 404)
+    assert world.http.post(f"/v1/feedback/{body['id']}/dismiss", headers=world.as_('phone')).status_code == 409, 'that is for a comment'
+    # The session's end offers it to no other: it was answered.
+    world.http.post(f'/v1/targets/{target}/end', headers=world.as_('session'))
+    assert given(world, connect(world, 's2')) == []
+    assert reply(world, body['id'], is_sent).status_code == 200
+    assert theirs() == (('answered', 'question', 'Is it for Acme?') if is_sent else ('dismissed', None, None))
+    assert review(world) == {'messages': [], 'waiting': 0} and reply(world, body['id'], True).status_code == 409
+
+
+def test_a_reply_goes_at_once_to_the_owner_and_where_comments_go_straight_through(world: World) -> None:  # noqa: F811
+    target = connect(world)
+    made = share(world, canAnswer=True, straightThrough=True, commentsThrough=True)
+    for name in ('barry', 'dana'):
+        body = message()
+        send(world, reader(world, name), name, body)
+        given(world, target)
+        assert outcome(world, target, body['id']).json() | {'at': 0, 'level': ''} == {
+            'id': body['id'], 'state': 'answered', 'level': '', 'what': 'done', 'text': 'Sunday now.', 'at': 0, 'held': False}
+    # Switched off while the session works on it: as it is when it answers.
+    last = message()
+    send(world, reader(world, 'dana'), 'dana', last)
+    given(world, target)
+    seen(world, target, last['id'])
+    switch(world, made, False)
+    assert outcome(world, target, last['id']).json()['held'] is True
+
+
+def test_what_began_to_wait_last_is_shown_last(world: World) -> None:  # noqa: F811
+    """A reply to an old comment must not push one out that the owner is looking at."""
+    target, device = connect(world), reader(world, 'dana')
+    share(world)
+    first, second = message(), message()
+    send(world, device, 'dana', first)
+    world.http.post(f"/v1/feedback/{first['id']}/pass-on", headers=world.as_('phone'))
+    given(world, target)
+    world.clock.advance(1)
+    send(world, device, 'dana', second)
+    world.clock.advance(1)
+    outcome(world, target, first['id'])
+    assert [one['id'] for one in review(world)['messages']] == [second['id'], first['id']]

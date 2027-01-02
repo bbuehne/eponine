@@ -404,9 +404,9 @@ class ShareIn(Strict):
     """Share one of your projects (as its sessions report it: the machine and
     the project's root) with a person, by name, or a team you're in. Seeing
     is always granted; answering only with `canAnswer`, and those answers
-    wait for your OK unless `straightThrough`. With that, `commentsThrough`
-    lets their feedback on documents reach a session without your OK too: it
-    is a switch of its own, and off unless asked for. With `everything`, all your
+    wait for your OK unless `straightThrough`. With `canComment`, one person
+    may send feedback on the project's documents, which waits for your OK too;
+    with `straightThrough` and `commentsThrough` as well, it doesn't. With `everything`, all your
     projects, those that start later too: then name no machine or root."""
 
     machine: Annotated[str, _line(200)] | None = None
@@ -416,6 +416,8 @@ class ShareIn(Strict):
     team: int | None = None
     canAnswer: bool = False
     straightThrough: bool = False
+    #: For one person, not a team. Left out, it stays as it was, or off.
+    canComment: bool | None = None
     commentsThrough: bool = False
     #: A stakeholder share instead: the person or team sees and answers the
     #: project's stakeholder questions only, never its sessions or other items.
@@ -426,10 +428,12 @@ class ShareIn(Strict):
 
 
 class ShareCommentsIn(Strict):
-    """Whether feedback on documents under this share reaches a session without
-    your OK. Only for a share whose answers go straight through."""
+    """Whether the person this share is with may send feedback on the project's
+    documents, and whether it reaches a session without your OK: that only for
+    a share whose answers go straight through."""
 
-    through: bool
+    allowed: bool
+    through: bool = False
 
 
 # -- stakeholder questions ------------------------------------------------------------
@@ -726,6 +730,13 @@ class FeedbackOutcomeIn(Strict):
 
     what: Literal['done', 'declined', 'question']
     text: Annotated[str, _text(4000)] = ''
+
+
+class FeedbackReplyIn(Strict):
+    """What the owner decides on a session's reply that waits for them: whether
+    it goes to who wrote the message."""
+
+    send: bool
 
 
 # -- what the server sends -----------------------------------------------------------
@@ -1172,7 +1183,8 @@ class FeedbackProjects(Strict):
 
 class FeedbackStatus(Strict):
     """What became of a message. `review`: the project's owner looks first;
-    `waiting`: no session has it yet; then `delivered` and `answered`, with
+    `waiting`: no session has it yet; then `delivered`, also while a reply waits
+    for the owner's OK, and `answered`, with
     `what`, `text` and `at`; or `dismissed` by the owner, `withdrawn`, or
     `expired`, when nobody dealt with it in 90 days."""
 
@@ -1196,8 +1208,17 @@ class FeedbackEarlier(Strict):
     reply: str | None = None
 
 
+class FeedbackReply(Strict):
+    """What a session made of a message, before its sender sees it."""
+
+    what: Literal['done', 'declined', 'question']
+    text: str
+    at: float
+
+
 class FeedbackToReview(Strict):
-    """A message that waits for the project's owner. `level` is what its sender
+    """A message that waits for the project's owner, or a session's `reply` to
+    one (see FeedbackReplyIn). `level` is what its sender
     may do in the project now; null once it is no longer shared with them.
     `follows` is the sender's earlier message that it replies to, if any."""
 
@@ -1207,6 +1228,8 @@ class FeedbackToReview(Strict):
     #: The project's name, as its other items carry it.
     project: str
     follows: FeedbackEarlier | None = None
+    #: Null while it is the message itself that waits.
+    reply: FeedbackReply | None = None
     receivedAt: float
     message: FeedbackMessage
 
@@ -1216,6 +1239,12 @@ class FeedbackReview(Strict):
 
     messages: list[FeedbackToReview]
     waiting: int
+
+
+class FeedbackOutcomeTaken(FeedbackStatus):
+    """`held`: the project's owner looks at the reply before the sender sees it."""
+
+    held: bool = False
 
 
 class FeedbackSeen(Strict):
@@ -1404,6 +1433,8 @@ class Share(Strict):
     team: str | None
     canAnswer: bool
     straightThrough: bool
+    #: Whether the person may send feedback on the project's documents.
+    canComment: bool = False
     #: Whether their feedback on documents reaches a session without the owner's OK.
     commentsThrough: bool = False
     createdAt: float

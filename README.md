@@ -279,8 +279,8 @@ with the team. Teams are listed, and managed by their admins, on
 **Sharing.** A project's owner (pick the project, then **Sharing**)
 shares it with a person or a team: to see, or to see and answer, and
 optionally with answers going straight through instead of waiting for the
-owner's OK. Where they do, a second switch, off at first, lets comments on
-documents go straight through too (see [Feedback on documents](#feedback-on-documents)). One share can cover all the owner's projects, with those that
+owner's OK. Whether someone may also send comments on documents is a switch for
+each person, off at first (see [Feedback on documents](#feedback-on-documents)). One share can cover all the owner's projects, with those that
 start later. A shared project shows the owner's name in place of their machine
 and the project's name in place of its folders.
 
@@ -361,27 +361,33 @@ message:
 | Who | Share | Their message |
 | --- | --- | --- |
 | The owner | | Goes to a session |
-| Someone you trust | Answers and comments, straight through | Goes to a session |
-| Someone who answers | Answers, straight through or not | Waits for the owner |
-| Someone who reads | Sees only, or a stakeholder | Waits for the owner |
+| Someone you trust | May comment; answers and comments straight through | Goes to a session |
+| Someone who answers | May comment; answers, straight through or not | Waits for the owner |
+| Someone who reads | May comment; sees only, or a stakeholder | Waits for the owner |
+| Anyone else | Not switched on | Refused |
 
 The session is told the sender's level. Only the owner's requests are meant as
 instructions, and only when the session has checked the signature itself and
 its person trusts the device on that computer. The rest is for the agent to
 weigh.
 
-Whether someone's comments go straight to a session is a switch of its own on
-each share, off until the owner turns it on, because a comment can start a
+Nobody but the owner can send any until the owner switches that person on, in
+the project's sharing. It is off on every share at first, and there is no such
+switch for a team. Turned off again, they can send no more; what they sent
+before waits for the owner.
+
+Whether someone's comments go straight to a session is a second switch, off until the owner turns it on, because a comment can start a
 session's turn and an answer only ends a wait. It can be on only where answers
 go straight through. Turned off again, it also holds for comments no session
-has taken yet. On a team's share it covers whoever is in the team, also those
-its admins add later.
+has taken yet.
 
 What waits for the owner is on the docket page under **Comments**, which is
 there while any wait. Each shows who wrote it, about which passage, and its
 words as they are, with letters that wouldn't show made visible. **Pass on to
 Claude** sends it to a session of the project, still as its writer's view and
-not as an instruction; **Dismiss** ends it. There is no notification for these
+not as an instruction; **Dismiss** ends it. What Claude replies waits there as
+well, and its writer sees nothing of it until you press **Send the reply**. Only
+replies to you, and to someone whose comments go straight through, go at once. There is no notification for these
 yet.
 
 The project is known by its GitHub repository and its owner. A session names
@@ -396,8 +402,8 @@ If a session ends before it answers, another gets the message, and is told that
 one had it. It may have been acted on already, so even your own request then
 counts as something to look into, and the agent is to ask you first.
 
-Everyone a project is shared with, those who only read included, sees its
-repository's full name. Nobody can send more than 300 messages a day.
+Someone who may send comments sees the repository's full name; others a project
+is shared with don't. Nobody can send more than 300 messages a day.
 
 Messages hold words from the document, so for a private repository
 those words are kept here too, for as long as the project keeps its answers.
@@ -447,7 +453,7 @@ takes a key: `Authorization: Bearer <key>`, or the docket page's cookie.
 | Target | `POST /v1/targets/{id}/passed-on/seen` | The session has these words passed on (`ids`), as with decisions. |
 | Client | `GET`, `PUT /v1/targets/{id}/stakeholder-settings` | The owner's standing approval for the project (`approveEach`), whether a new page made by a tool waits for them all the same (`showNewPages`), its Discord channel webhook (`discordWebhook`, empty to remove; never sent back, only whether one is set), and its stakeholders, with those a notice can't mention. Needs `see` and `answer`. |
 | Client | `PUT /v1/targets/{id}/mute` | Mute (`muted: true`) or unmute notifications from the project a shared target belongs to, every session of it. A shared target says `muted`. Needs `see`. |
-| Client | `GET /v1/shares`, `POST /v1/shares`, `POST /v1/shares/{id}/remove` | Shares made and shares received; share a project (by machine and root), or all of them (`everything`), with a person or a team, to see or to answer, optionally straight through, and then with `commentsThrough` comments on documents too; remove one, or leave one made to you. `POST /v1/shares/{id}/comments` turns that last switch alone (`through`). Needs `see` and `answer`. |
+| Client | `GET /v1/shares`, `POST /v1/shares`, `POST /v1/shares/{id}/remove` | Shares made and shares received; share a project (by machine and root), or all of them (`everything`), with a person or a team, to see or to answer, optionally straight through; `canComment` lets one person send comments on documents, and `commentsThrough` lets those through where answers are; remove one, or leave one made to you. `POST /v1/shares/{id}/comments` turns those two alone (`allowed`, `through`). Needs `see` and `answer`. |
 | Client | `GET`, `PUT`, `DELETE /v1/watcher` | The one session that may look at other dockets of yours (`session`, a target's id) and at which projects (`projects`, by machine and root): `PUT` takes the place of what was chosen before. `DELETE` ends it, and keeps the projects for the next. Needs `see` and `answer`. |
 | Client | `GET /v1/teams`, `PUT /v1/teams/{id}/members`, `POST /v1/teams/{id}/members/remove`, `PUT /v1/teams/{id}/retention` | The person's teams; an admin adds, removes and promotes members and sets the default retention; anyone may leave. Needs `see` and `answer`. |
 | Browser | `GET /v1/signin/methods` | Which sign-ins this server offers: password, Cloudflare Access, an OpenID Connect provider by name. |
@@ -468,10 +474,10 @@ takes a key: `Authorization: Bearer <key>`, or the docket page's cookie.
 | Feedback app | `POST /v1/feedback` | Send one message on a passage: `signed`, a `FeedbackMessage` as JSON text, and this device's `signature` over it. Answers how it stands; sending the same one again does nothing more. 404 for a repository and owner that aren't the person's or shared with them. |
 | Feedback app | `GET /v1/feedback` | The person's own messages: how each stands, and what a session answered. |
 | Feedback app | `POST /v1/feedback/{id}/withdraw` | Take one back, while no session has it. |
-| Client | `GET /v1/feedback/review`, `POST /v1/feedback/{id}/pass-on`, `/dismiss` | Messages that wait for the project's owner, the oldest 20 and how many there are (`waiting`), and what the owner does with each. The stream says `feedback` when something else waits. Needs `see` and `answer`. |
+| Client | `GET /v1/feedback/review`, `POST /v1/feedback/{id}/pass-on`, `/dismiss`, `/reply` | Messages that wait for the project's owner, and a session's replies to them (`reply`), the 20 that have waited longest and how many there are (`waiting`), and what the owner does with each. The stream says `feedback` when something else waits. Needs `see` and `answer`. |
 | Target | `PUT /v1/targets/{id}/documents` | The documents the session looks after (`paths`, from the repository's root): feedback on one goes to it first. Only for a session that named its `repository` on connecting. |
 | Target | `POST /v1/targets/{id}/feedback/seen` | The session takes these messages (`ids`, from `feedback` in its replies), before it tells Claude. Answers which are its (`seen`): the others went to another session. Until it says so, each is offered again after two minutes, to another session if there is one. One whose session ended without an answer goes to another with `takenBefore`: it may have been acted on, so it is no instruction now. |
-| Target | `POST /v1/targets/{id}/feedback/{fid}/outcome` | What the session made of one: `done`, `declined` or `question`, with a `text` for its sender. Once. |
+| Target | `POST /v1/targets/{id}/feedback/{fid}/outcome` | What the session made of one: `done`, `declined` or `question`, with a `text` for its sender. Once. `held` says that the owner reads it first. |
 | Client | `GET /v1/device/{code}`, `POST /v1/device/decide` | See which machine asks, and approve or refuse it. Needs `answer`. |
 
 ## The message formats

@@ -1,7 +1,7 @@
 // Comments on a project's documents that wait for its owner: written in a
 // reading app by someone whose words don't go to a session by themselves. Here
 // the owner reads exactly what the session would be told, and passes it on or
-// doesn't.
+// doesn't. So do Claude's replies to them, before they see one.
 
 import { call, connected, Refused } from '../shared/api.js';
 import { $, agoNode, asText, clock, el, fill } from '../shared/dom.js';
@@ -73,6 +73,7 @@ function visible(text) {
 }
 
 const KINDS = { note: 'Note', question: 'Question', suggestion: 'Suggestion', request: 'Request for a change' };
+const REPLIES = { done: 'Claude\'s reply to ', declined: 'Claude says no to ', question: 'Claude asks ' };
 const LEVELS = {
   owner: 'you, on a device that is signed out now',
   trusted: 'comments go straight to Claude now',
@@ -94,21 +95,31 @@ const quoted = (words, text) => (text ? [el('p', { class: 'muted small', text: w
 
 // What is on the page stays where it is until the person leaves it, decided or
 // not: nothing moves up under a finger that is about to press.
-const shown = new Map();   // id -> { one, became, isBusy, error }
+const shown = new Map();   // key -> { one, became, isBusy, error }
 let drawn = null;          // what was last drawn, to leave it alone when nothing changed
 
-async function decide(id, how, became) {
-  const card = shown.get(id);
+// A comment passed on can come back as a reply, which is a card of its own.
+const keyOf = one => `${one.id}/${one.reply ? 'reply' : 'comment'}`;
+
+const CALLS = {
+  'pass-on': id => call('POST', `/v1/feedback/${id}/pass-on`),
+  dismiss: id => call('POST', `/v1/feedback/${id}/dismiss`),
+  send: id => call('POST', `/v1/feedback/${id}/reply`, { send: true }),
+  withhold: id => call('POST', `/v1/feedback/${id}/reply`, { send: false }),
+};
+
+async function decide(key, how, became) {
+  const card = shown.get(key);
   if (!card || card.isBusy || card.became) return;
   card.isBusy = true;
   card.error = null;
   render();
   try {
-    await call('POST', how === 'pass-on' ? `/v1/feedback/${encodeURIComponent(id)}/pass-on` : `/v1/feedback/${encodeURIComponent(id)}/dismiss`);
+    await CALLS[how](encodeURIComponent(card.one.id));
     card.became = became;
     // Unless the page was told already: then this one is counted off.
-    if (state.comments.some(one => one.id === id)) state.commentsWaiting -= 1;
-    state.comments = state.comments.filter(one => one.id !== id);
+    if (state.comments.some(one => keyOf(one) === key)) state.commentsWaiting -= 1;
+    state.comments = state.comments.filter(one => keyOf(one) !== key);
   } catch (error) {
     if (error instanceof Refused && (error.status === 409 || error.status === 404)) card.became = 'It no longer waited for you.';
     else card.error = asText(error.message);
@@ -118,22 +129,26 @@ async function decide(id, how, became) {
 }
 
 function drawCard({ one, became, isBusy, error }) {
-  const { message } = one;
+  const { message, reply } = one;
+  const key = keyOf(one);
   const press = (how, words, done, kind) => el('button', { type: 'button', class: kind, disabled: isBusy, text: words,
-    'data-focus': `comment/${one.id}/${how}`, 'aria-label': `${words}: comment by ${asText(one.person)}`, onclick: () => decide(one.id, how, done) });
+    'data-focus': `comment/${key}/${how}`, 'aria-label': `${words}: ${reply ? 'reply to' : 'comment by'} ${asText(one.person)}`, onclick: () => decide(key, how, done) });
   const anchor = message.anchor || {};
   const passage = [asText(anchor.quote), asText(anchor.quoteEnd)].filter(Boolean).join(' … ');
-  return el('li', { class: 'comment', 'data-key': `comment/${one.id}`, tabindex: '-1' }, [
+  return el('li', { class: 'comment', 'data-key': `comment/${key}`, tabindex: '-1' }, [
     el('p', { class: 'muted small' }, [el('bdi', {}, visible(one.project)), ' · ', ...wherein(message)]),
-    el('h3', {}, [`${KINDS[message.kind] || 'Comment'} by `, el('bdi', {}, visible(one.person))]),
-    el('p', { class: 'muted small' }, [`${one.level ? LEVELS[one.level] || '' : 'the project is no longer shared with them'} · `, ...when(one)]),
+    el('h3', {}, [reply ? REPLIES[reply.what] || 'Claude\'s reply to ' : `${KINDS[message.kind] || 'Comment'} by `, el('bdi', {}, visible(one.person))]),
+    el('p', { class: 'muted small' }, [`${one.level ? LEVELS[one.level] || '' : 'can\'t send comments now'} · `, ...when(one)]),
     ...(one.follows ? [...quoted('It follows an earlier comment of theirs', one.follows.text || '(taken back)'),
       ...quoted(one.follows.what === 'question' ? 'to which Claude asked' : 'to which Claude said', one.follows.reply)] : []),
     ...quoted('About', message.selection || passage),
     ...(message.selection && passage && passage !== message.selection ? quoted('In the passage', passage) : []),
-    el('p', { class: 'comment-words' }, visible(message.text)),
+    ...(reply ? quoted('They wrote', message.text) : []),
+    el('p', { class: 'comment-words' }, reply && !reply.text ? 'Claude says that it is done, and no more.' : visible(reply ? reply.text : message.text)),
     // As high either way: what its sender takes back moves no button below it.
-    el('div', { class: 'row comment-end' }, became ? el('p', { role: 'status', text: became }) : [press('pass-on', 'Pass on to Claude', 'Passed on.', ''), press('dismiss', 'Dismiss', 'Dismissed.', 'quiet')]),
+    el('div', { class: 'row comment-end' }, became ? el('p', { role: 'status', text: became }) : reply
+      ? [press('send', 'Send the reply', 'Sent.', ''), press('withhold', 'Don\'t send', 'Not sent.', 'quiet')]
+      : [press('pass-on', 'Pass on to Claude', 'Passed on.', ''), press('dismiss', 'Dismiss', 'Dismissed.', 'quiet')]),
     error ? el('p', { class: 'error', role: 'alert', text: error }) : null,
   ]);
 }
@@ -153,15 +168,15 @@ export function drawComments(isOpen) {
     if (shown.size || drawn !== null) forgetComments();
     return;
   }
-  const waiting = new Set(state.comments.map(one => one.id));
+  const waiting = new Set(state.comments.map(keyOf));
   // The card itself is kept: a press under way goes on with it.
   for (const one of state.comments) {
-    const card = shown.get(one.id);
+    const card = shown.get(keyOf(one));
     if (card) card.one = one;
-    else shown.set(one.id, { one, became: null, isBusy: false, error: null });
+    else shown.set(keyOf(one), { one, became: null, isBusy: false, error: null });
   }
   // Taken back by its sender, or decided in another window.
-  for (const [id, card] of shown) if (!waiting.has(id) && !card.became && !card.isBusy) card.became = 'It no longer waits for you.';
+  for (const [key, card] of shown) if (!waiting.has(key) && !card.became && !card.isBusy) card.became = 'It no longer waits for you.';
   // The server gives the oldest: the next come as these are decided.
   const more = state.commentsWaiting - state.comments.length;
   const now = JSON.stringify([more, ...shown.values()]);
@@ -169,7 +184,7 @@ export function drawComments(isOpen) {
   drawn = now;
   fill($('comments'),
     el('h2', { class: 'page-title', text: 'Comments on documents' }),
-    el('p', { class: 'hint', text: 'Written in a reading app by people whose comments don\'t go to Claude by themselves. Passed on, one reaches a session of the project as their view, which Claude weighs: not as an instruction from you.' }),
+    el('p', { class: 'hint', text: 'Written in a reading app by people whose comments don\'t go to Claude by themselves. Passed on, one reaches a session of the project as their view, which Claude weighs: not as an instruction from you. Claude\'s reply to them waits here too, until you send it.' }),
     shown.size ? el('ul', { class: 'comments' }, [...shown.values()].map(drawCard)) : el('p', { class: 'muted', text: 'None wait for you.' }),
     more > 0 ? el('p', { class: 'muted', text: `${more} more ${more === 1 ? 'waits' : 'wait'}, and ${more === 1 ? 'comes' : 'come'} here as you decide on these.` }) : null);
 }

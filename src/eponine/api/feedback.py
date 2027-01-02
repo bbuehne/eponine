@@ -10,7 +10,8 @@ from pydantic import ValidationError
 
 from ..feedback import Feedback, MOST_A_DAY, MOST_UNSETTLED, status_of
 from ..models import (
-    DocumentsIn, DocumentsTaken, FeedbackIn, FeedbackMessage, FeedbackOutcomeIn, FeedbackProjects, FeedbackReview,
+    DocumentsIn, DocumentsTaken, FeedbackIn, FeedbackMessage, FeedbackOutcomeIn, FeedbackOutcomeTaken, FeedbackProjects,
+    FeedbackReplyIn, FeedbackReview,
     FeedbackSeen, FeedbackSeenIn, FeedbackStatus, FeedbackStatuses,
 )
 from ..signing import verifies
@@ -65,7 +66,7 @@ def add(app: FastAPI, server: Server) -> None:
                 return status_of(known)
             raise HTTPException(409, 'this id was used for another message')
         if project is None:
-            raise HTTPException(404, 'no project of yours, or shared with you, has that repository and owner')
+            raise HTTPException(404, 'no project you may send comments on has that repository and owner')
         if message.replyTo is not None:
             earlier = feedback.message(message.replyTo)
             if earlier is None or earlier['person_id'] != key.person_id or earlier['repository'] != message.repository \
@@ -112,6 +113,7 @@ def add(app: FastAPI, server: Server) -> None:
                 follows = {'text': text, 'what': earlier['what'], 'reply': earlier['reply']}
             return {'id': row['id'], 'person': row['person_name'], 'level': levels[whose],
                     'project': server.project_name_of(row['root']), 'follows': follows,
+                    'reply': {'what': row['what'], 'text': row['reply'], 'at': row['replied_at']} if row['state'] == 'held' else None,
                     'receivedAt': row['received_at'], 'message': message}
 
         return {'messages': [shown(row) for row in feedback.to_review(key.person_id)], 'waiting': feedback.waiting_for(key.person_id)}
@@ -137,6 +139,14 @@ def add(app: FastAPI, server: Server) -> None:
             raise HTTPException(409, 'this message no longer waits for you')
         return view(message_id)
 
+    @app.post('/v1/feedback/{message_id}/reply', response_model=FeedbackStatus)
+    def decide_reply(message_id: str, body: FeedbackReplyIn, key: Annotated[Key, Depends(managing)]) -> dict[str, Any]:
+        """A session's reply that waits for the owner: sent to who wrote the message, or not."""
+        owned(message_id, key)
+        if not (feedback.send_reply if body.send else feedback.withhold_reply)(message_id, key.person_id):
+            raise HTTPException(409, 'no reply to this message waits for you')
+        return view(message_id)
+
     # -- a session's ---------------------------------------------------------------------
 
     @app.put('/v1/targets/{target_id}/documents', response_model=DocumentsTaken)
@@ -151,13 +161,14 @@ def add(app: FastAPI, server: Server) -> None:
         runs. It asks before it tells Claude, so that two are never told."""
         return {'seen': feedback.seen(server.owned_target(target_id, key), body.ids)}
 
-    @app.post('/v1/targets/{target_id}/feedback/{message_id}/outcome', response_model=FeedbackStatus)
+    @app.post('/v1/targets/{target_id}/feedback/{message_id}/outcome', response_model=FeedbackOutcomeTaken)
     def outcome(target_id: str, message_id: str, body: FeedbackOutcomeIn,
                 key: Annotated[Key, Depends(as_target)]) -> dict[str, Any]:
-        server.owned_target(target_id, key)
+        target = server.owned_target(target_id, key)
         row = feedback.message(message_id)
         if row is None or row['owner_id'] != key.person_id or row['given_to'] != target_id:
             raise HTTPException(404, 'this session was given no such message')
-        if not feedback.answer(message_id, target_id, body.what, body.text.strip()):
+        if not feedback.answer(message_id, target, body.what, body.text.strip()):
             raise HTTPException(409, 'this message was answered already')
-        return view(message_id)
+        now = feedback.message(message_id)
+        return {**view(message_id), 'held': now is not None and now['state'] == 'held'}

@@ -13,15 +13,14 @@ version running, and `formats`, which changes whenever a message does.
 - **Feedback on documents.** An app with the new scope `feedback` can send what
   its person thinks of a passage in a project's document to one of the
   project's sessions, signed by the device, and read what became of it. The
-  owner's messages go at once. Everyone else's wait for the owner, who reads
-  them on the docket page under **Comments** and passes each on or dismisses
-  it. See "Feedback on documents" in the README.
-  **Look through your shares before you update:** everyone a project is shared
-  with can now send its owner comments, and see its repository's full name.
-- **A switch on a share for comments.** Where someone's answers go straight
-  through, their comments on documents can too: `commentsThrough`, in the
-  project's sharing. It is off for every share there is, and for new ones
-  until you turn it on. A comment let through can start a session's turn, up to
+  owner's messages go at once. See "Feedback on documents" in the README.
+- **Nobody else can send any until you switch them on,** one by one, in the
+  project's sharing (`canComment`). It is off for every share there is. Their
+  comments wait for you on the docket page under **Comments**, where you pass
+  each on or dismiss it. Claude's reply waits there too until you send it.
+- **A second switch lets comments through.** Where someone's answers go
+  straight through, their comments can too, and so can the replies to them:
+  `commentsThrough`, off until you turn it on. A comment let through can start a session's turn, up to
   300 times a day for each person.
 - A session may name its `repository` on connecting, and the documents it
   looks after (`PUT /v1/targets/{id}/documents`). `takes` in `GET /v1/health`
@@ -31,7 +30,7 @@ version running, and `formats`, which changes whenever a message does.
 
 ### Changed
 
-- The database gains a table and three columns when the server starts
+- The database gains a table and four columns when the server starts
   (change 9).
 
 ## 0.8.0 (2027-01-01)

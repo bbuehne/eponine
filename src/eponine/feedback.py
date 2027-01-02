@@ -2,12 +2,14 @@
 
 Someone reads a document of a project in an app of their own, and sends what
 they think of a passage. Who they are, and what they may do in that project,
-is looked up here from its owner and shares: never taken from the message.
+is looked up here from its owner and shares: never taken from the message. Only
+the owner, and the people the owner switched on one by one, may send any.
 
 It goes to one session of the project. What comes from the owner goes at once,
 and so does what comes from someone whose share says so: a switch of its own,
 off until the owner turns it on. The rest waits for the owner, who passes it
-on or doesn't."""
+on or doesn't. So does what the session replies to them: it may hold what the
+owner wouldn't tell, and the session's word that it doesn't is no safeguard."""
 
 from __future__ import annotations
 
@@ -23,7 +25,9 @@ LEVELS = ('owner', 'trusted', 'contributor', 'reader')
 #: Levels whose words reach a session without the owner looking first.
 STRAIGHT = ('owner', 'trusted')
 #: What is not over yet.
-UNSETTLED = ('review', 'waiting', 'delivered')
+UNSETTLED = ('review', 'waiting', 'delivered', 'held')
+#: What waits for the owner: a message, or the reply to one.
+OWNERS = ('review', 'held')
 #: A session not heard from for this long is not counted on: its request for
 #: responses is renewed at least every 90 seconds.
 SILENT_AFTER = 180.0
@@ -50,23 +54,17 @@ class Feedback:
     # -- who may send what, where ------------------------------------------------------
 
     def level_in(self, target: sqlite3.Row, person_id: int) -> str | None:
-        """What a person may do in a session's project; None if it isn't
-        shared with them in any way."""
-        access = self.store.access_to(target, person_id)
-        if access is not None:
-            if access['role'] == 'owner':
-                return 'owner'
-            if access['comments']:
-                return 'trusted'
-            if access['answer']:
-                return 'contributor'
-            return 'reader'
+        """What a person may do with feedback in a session's project; None if
+        they may send none. Only shares count whose owner lets that person
+        send comments; of several, the most generous."""
+        if target['person_id'] == person_id:
+            return 'owner'
         root = project_of(target)
-        for share in self.store.shares_reaching(person_id, stakeholder=True):
-            if share['owner_id'] == target['person_id'] and share['machine'] == target['machine'] \
-                    and same_project(share['root'], root):
-                return 'reader'
-        return None
+        levels = ['trusted' if share['comments_through'] else 'contributor' if share['can_answer'] else 'reader'
+                  for share in self.store.shares_reaching(person_id, stakeholder=None)
+                  if share['can_comment'] and share['owner_id'] == target['person_id']
+                  and (share['everything'] or share['machine'] == target['machine'] and same_project(share['root'], root))]
+        return min(levels, key=LEVELS.index, default=None)
 
     def projects_of(self, person_id: int) -> list[dict[str, Any]]:
         """The repositories this person can send feedback on, each once for
@@ -113,11 +111,11 @@ class Feedback:
         state = 'waiting' if project['level'] in STRAIGHT else 'review'
         added = self.store._run(
             'INSERT INTO feedback (id, person_id, owner_id, repository, root, path, level, signed, signature, signer,'
-            ' signer_key, key_id, state, received_at, asked_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ' signer_key, key_id, state, received_at, waits_since, asked_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             ' ON CONFLICT (id) DO NOTHING',
             (body['id'], key.person_id, project['owner_id'], project['repository'], project['root'], body['path'],
              project['level'], signed, signature, signer['fingerprint'], signer['public_key'], key.id, state, self.store.now(),
-             None if first is None else first['given_to'])).rowcount > 0
+             self.store.now() if state == 'review' else None, None if first is None else first['given_to'])).rowcount > 0
         if added:
             # Which, by whom and where: never the words.
             self.store.audit('feedback.send', person_id=key.person_id, key_id=key.id,
@@ -130,13 +128,14 @@ class Feedback:
         return self.store._all('SELECT * FROM feedback WHERE person_id = ? ORDER BY received_at DESC LIMIT 500', (person_id,))
 
     def to_review(self, owner_id: int) -> list[sqlite3.Row]:
-        """The oldest that wait for an owner: the next ones follow as these are dealt with."""
+        """Those that have waited for an owner the longest: the next ones follow
+        as these are dealt with, and none comes in before one that is shown."""
         return self.store._all("SELECT f.*, p.name AS person_name FROM feedback f JOIN people p ON p.id = f.person_id"
-                               " WHERE f.owner_id = ? AND f.state = 'review' ORDER BY f.received_at, f.rowid LIMIT ?",
-                               (owner_id, SHOWN_AT_ONCE))
+                               f" WHERE f.owner_id = ? AND f.state IN ({marks(OWNERS)}) ORDER BY f.waits_since, f.rowid LIMIT ?",
+                               (owner_id, *OWNERS, SHOWN_AT_ONCE))
 
     def waiting_for(self, owner_id: int) -> int:
-        row = self.store._one("SELECT COUNT(*) FROM feedback WHERE owner_id = ? AND state = 'review'", (owner_id,))
+        row = self.store._one(f'SELECT COUNT(*) FROM feedback WHERE owner_id = ? AND state IN ({marks(OWNERS)})', (owner_id, *OWNERS))
         return 0 if row is None else int(row[0])
 
     def _move(self, message_id: str, by: int, to: str, only_from: Iterable[str], action: str, **also: Any) -> bool:
@@ -169,6 +168,14 @@ class Feedback:
 
     def dismiss(self, message_id: str, by: int) -> bool:
         return self._move(message_id, by, 'dismissed', ('review',), 'feedback.dismiss', settled_at=self.store.now())
+
+    def send_reply(self, message_id: str, by: int) -> bool:
+        now = self.store.now()
+        return self._move(message_id, by, 'answered', ('held',), 'feedback.send_reply', replied_at=now, settled_at=now)
+
+    def withhold_reply(self, message_id: str, by: int) -> bool:
+        return self._move(message_id, by, 'dismissed', ('held',), 'feedback.withhold_reply', what=None, reply=None,
+                          settled_at=self.store.now())
 
     # -- a session's side --------------------------------------------------------------
 
@@ -236,9 +243,9 @@ class Feedback:
 
     def _hold_back(self, row: sqlite3.Row) -> None:
         """For the owner to look at after all: as it was when looked at, or not."""
-        if self.store._run("UPDATE feedback SET state = 'review', given_to = NULL, offered_at = NULL"
+        if self.store._run("UPDATE feedback SET state = 'review', given_to = NULL, offered_at = NULL, waits_since = ?"
                            ' WHERE id = ? AND state = ? AND given_to IS ? AND offered_at IS ?',
-                           (row['id'], row['state'], row['given_to'], row['offered_at'])).rowcount:
+                           (self.store.now(), row['id'], row['state'], row['given_to'], row['offered_at'])).rowcount:
             self.waits_differently(row['owner_id'])
 
     @staticmethod
@@ -266,22 +273,30 @@ class Feedback:
                 taken.append(row['id'])
         return taken
 
-    def answer(self, message_id: str, target_id: str, what: str, text: str) -> bool:
-        """What the session made of it: once. False for a message given to another."""
-        now = self.store.now()
+    def answer(self, message_id: str, target: sqlite3.Row, what: str, text: str) -> bool:
+        """What the session made of it: once. False for a message given to
+        another. Its sender reads it at once only where their comments go
+        straight through, now and in this session's project. Else the owner
+        reads it first, also once it is no longer shared with them."""
         row = self.message(message_id)
-        if row is not None and self.level_now(row) is None:
-            text = ''  # No longer shared with its sender: what is done there is no longer theirs to read.
-        return self.store._run(
-            "UPDATE feedback SET state = 'answered', what = ?, reply = ?, replied_at = ?, settled_at = ?"
+        if row is None:
+            return False
+        now = self.store.now()
+        is_held = self.level_in(target, row['person_id']) not in STRAIGHT
+        answered = self.store._run(
+            'UPDATE feedback SET state = ?, what = ?, reply = ?, replied_at = ?, settled_at = ?, waits_since = ?'
             " WHERE id = ? AND given_to = ? AND state IN ('waiting', 'delivered')",
-            (what, text, now, now, message_id, target_id)).rowcount > 0
+            ('held' if is_held else 'answered', what, text, now, None if is_held else now, now if is_held else None,
+             message_id, target['id'])).rowcount > 0
+        if answered and is_held:
+            self.waits_differently(row['owner_id'])
+        return answered
 
     def purge(self) -> int:
         """Ends what nobody dealt with, and deletes what was settled longer ago
         than its project keeps."""
         now = self.store.now()
-        waited = self.store._all("SELECT DISTINCT owner_id FROM feedback WHERE state = 'review' AND received_at < ?",
+        waited = self.store._all("SELECT DISTINCT owner_id FROM feedback WHERE state IN ('review', 'held') AND received_at < ?",
                                  (now - EXPIRES_AFTER_DAYS * 86400,))
         self.store._run(f"UPDATE feedback SET state = 'expired', settled_at = ? WHERE state IN ({marks(UNSETTLED)}) AND received_at < ?",
                         (now, *UNSETTLED, now - EXPIRES_AFTER_DAYS * 86400))
@@ -297,6 +312,8 @@ def marks(values: Iterable[Any]) -> str:
 
 
 def status_of(row: sqlite3.Row) -> dict[str, Any]:
-    """A message as its sender sees it."""
-    return {'id': row['id'], 'state': row['state'], 'level': row['level'], 'what': row['what'], 'text': row['reply'],
-            'at': row['replied_at']}
+    """A message as its sender sees it: nothing of a reply that isn't theirs to read yet."""
+    is_answered = row['state'] == 'answered'
+    return {'id': row['id'], 'state': 'delivered' if row['state'] == 'held' else row['state'], 'level': row['level'],
+            'what': row['what'] if is_answered else None, 'text': row['reply'] if is_answered else None,
+            'at': row['replied_at'] if is_answered else None}

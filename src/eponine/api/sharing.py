@@ -24,7 +24,7 @@ def add(app: FastAPI, server: Server) -> None:
                 'root': row['root'] if one else None, 'machine': row['machine'] if one else None,
                 'person': row['person_name'] if given else None, 'team': row['team_name'] if given else None,
                 'canAnswer': bool(row['can_answer']), 'straightThrough': bool(row['straight_through']),
-                'commentsThrough': bool(row['comments_through']),
+                'canComment': bool(row['can_comment']), 'commentsThrough': bool(row['comments_through']),
                 'createdAt': row['created_at'], 'stakeholder': bool(row['stakeholder']),
                 'canUpload': bool(row['can_upload']), 'everything': bool(row['everything'])}
 
@@ -58,8 +58,10 @@ def add(app: FastAPI, server: Server) -> None:
             raise HTTPException(400, 'share with one person or one team')
         if body.straightThrough and not body.canAnswer:
             raise HTTPException(400, 'answers can go straight through only when answering is shared')
-        if body.commentsThrough and not body.straightThrough:
-            raise HTTPException(400, 'comments can go straight through only where answers do')
+        if body.commentsThrough and not (body.straightThrough and body.canComment):
+            raise HTTPException(400, 'comments can go straight through only where they are allowed, and answers do')
+        if body.canComment and body.person is None:
+            raise HTTPException(400, 'only one person at a time can be let send comments, not a team')
         if body.stakeholder and body.canAnswer:
             raise HTTPException(400, 'a stakeholder share is for stakeholder questions only: it answers nothing else')
         if body.canUpload and not (body.stakeholder and body.person is not None):
@@ -94,7 +96,8 @@ def add(app: FastAPI, server: Server) -> None:
         share_id = store.add_share(key.person_id, machine, root, person_id=person_id,
                                    team_id=team_id, can_answer=body.canAnswer, straight_through=body.straightThrough,
                                    stakeholder=body.stakeholder, can_upload=body.canUpload,
-                                   everything=body.everything, comments_through=body.commentsThrough)
+                                   everything=body.everything, can_comment=body.canComment,
+                                   comments_through=body.commentsThrough)
         if not body.stakeholder:
             server.wake_sessions_of(key.person_id)  # Whose devices may answer may have changed.
         row = next((one for one in store.shares_given(key.person_id) if one['id'] == share_id), None)
@@ -104,14 +107,14 @@ def add(app: FastAPI, server: Server) -> None:
         return share_view(row, True)
 
     @app.post('/v1/shares/{share_id}/comments', response_model=Share)
-    def let_comments_through(share_id: int, body: ShareCommentsIn, key: Annotated[Key, Depends(managing)]) -> dict[str, Any]:
+    def let_comment(share_id: int, body: ShareCommentsIn, key: Annotated[Key, Depends(managing)]) -> dict[str, Any]:
         def mine() -> Any:
             return next((one for one in store.shares_given(key.person_id) if one['id'] == share_id), None)
 
         if mine() is None:
             raise HTTPException(404, 'no such share of yours')
-        if not store.let_comments_through(share_id, key.person_id, body.through):
-            raise HTTPException(409, 'comments can go straight through only where answers do')
+        if not store.let_comment(share_id, key.person_id, body.allowed, body.through):
+            raise HTTPException(409, 'only one person at a time can be let send comments, and they go straight through only where answers do')
         server.wake_sessions_of(key.person_id)  # What was on its way under it is looked at again.
         row = mine()
         if row is None:

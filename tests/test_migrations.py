@@ -26,7 +26,8 @@ def first_database(path: Path) -> Path:
 def before_feedback(db: sqlite3.Connection) -> None:
     """Takes back change 9, to stand for a database from before it."""
     db.execute('DROP TABLE feedback')
-    for table, column in (('targets', 'repository'), ('targets', 'documents'), ('shares', 'comments_through')):
+    for table, column in (('targets', 'repository'), ('targets', 'documents'), ('shares', 'can_comment'),
+                          ('shares', 'comments_through')):
         db.execute(f'ALTER TABLE {table} DROP COLUMN {column}')
 
 
@@ -221,7 +222,7 @@ def test_upgrading_again_after_going_back_copies_what_is_there_now(tmp_path: Pat
         assert raw.execute('PRAGMA user_version').fetchone()[0] == 0
 
 
-def test_no_share_from_before_lets_comments_through(tmp_path: Path) -> None:
+def test_no_share_from_before_lets_comments_in_or_through(tmp_path: Path) -> None:
     """One whose answers go straight through says nothing of comments yet."""
     path = tmp_path / 'docket.sqlite3'
     store = Store(path)
@@ -233,4 +234,4 @@ def test_no_share_from_before_lets_comments_through(tmp_path: Path) -> None:
     db.execute('PRAGMA user_version = 8')
     db.close()
     [share] = Store(path).shares_given(barry)
-    assert share['straight_through'] and not share['comments_through']
+    assert share['straight_through'] and not share['can_comment'] and not share['comments_through']
