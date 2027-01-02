@@ -6,7 +6,7 @@ queue for people, to wherever those people answer them, and back.
     eponine person email NAME EMAIL   (the email Cloudflare Access signs them in as)
     eponine person discord NAME ID|none (their Discord user id, to mention them in a project's channel)
     eponine password NAME         (asks for it; or reads one line from a pipe)
-    eponine key add NAME --kind session|client [--scopes see,answer|lists:publish|lists:read] --label LABEL
+    eponine key add NAME --kind session|client [--scopes see,answer|lists:publish|lists:read|feedback] --label LABEL
     eponine key list NAME
     eponine key revoke ID
     eponine retention NAME ROOT DAYS
@@ -159,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     key_add = key.add_parser('add')
     key_add.add_argument('name', help='the person the key acts for')
     key_add.add_argument('--kind', choices=sorted(PREFIX), required=True)
-    key_add.add_argument('--scopes', default='', help='for a client key: see, or see,answer; for issue lists alone, lists:publish or lists:read')
+    key_add.add_argument('--scopes', default='', help='for a client key: see, or see,answer; for issue lists alone, lists:publish or lists:read; for feedback on documents alone, feedback')
     key_add.add_argument('--label', required=True, help='which device or program holds it')
     key.add_parser('list').add_argument('name')
     key.add_parser('revoke').add_argument('id', type=int)

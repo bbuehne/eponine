@@ -15,6 +15,7 @@ from fastapi import BackgroundTasks, Cookie, Depends, Header, HTTPException, Req
 from ..access import AccessGate
 from ..callers import address_of, same_origin
 from ..discord import DiscordNotices
+from ..feedback import Feedback
 from ..hub import Hub
 from ..oidc import OidcProvider
 from ..push import Pusher
@@ -129,6 +130,16 @@ class Server:
                 raise HTTPException(403, 'this needs a key that reads issue lists')
             return key
 
+        def feeding(key: Annotated[Key, Depends(caller)]) -> Key:
+            if key.kind != 'client' or 'feedback' not in key.scopes:
+                raise HTTPException(403, 'this needs a key that sends feedback')
+            return key
+
+        def signing(key: Annotated[Key, Depends(caller)]) -> Key:
+            if key.kind != 'client' or not key.scopes & {'answer', 'feedback'}:
+                raise HTTPException(403, 'only a key that answers or sends feedback has anything to sign')
+            return key
+
         def answering(key: Annotated[Key, Depends(caller)]) -> Key:
             if key.kind != 'client' or 'answer' not in key.scopes:
                 raise HTTPException(403, 'this key cannot answer')
@@ -158,6 +169,8 @@ class Server:
         self.publishing_lists = publishing_lists
         self.reading_lists = reading_lists
         self.answering = answering
+        self.feeding = feeding
+        self.signing = signing
         self.managing = managing
         self.knock = knock
 
@@ -342,6 +355,10 @@ class Server:
             target = self.store.target(target_id)
             if target is not None:
                 self.broadcast(target, 'queue', {'target': target_id, 'items': self.items_with_answers(target_id)})
+
+    def comments_changed(self, owner_id: int) -> None:
+        """Tells an owner's open clients that other comments wait for them than before."""
+        self.hub.publish(owner_id, 'feedback', {'waiting': Feedback(self.store).waiting_for(owner_id)})
 
     def badges_later(self, people: Any) -> None:
         """Brings these people's app badges up to date, off the request."""

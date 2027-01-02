@@ -28,6 +28,7 @@ function mayDo({ kind, scopes }) {
   if (kind === 'session') return 'It may publish a Claude Code session\'s questions and take your answers to them.';
   if (scopes.includes('lists:publish')) return 'It may publish lists of your projects\' issues, and nothing else. It can\'t see your docket.';
   if (scopes.includes('lists:read')) return 'It may read the lists of your projects\' issues, and nothing else. It can\'t see your docket.';
+  if (scopes.includes('feedback')) return 'It may send your comments on documents to the sessions of your projects, as you, and read what became of them. It can\'t see your docket.';
   if (scopes.includes('answer')) return 'It may see your docket and answer it, as you.';
   return 'It may see your docket, not answer it.';
 }

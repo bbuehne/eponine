@@ -11,11 +11,12 @@ const KIND_WORDS = {
   answer: 'sees and answers',
   'lists:publish': 'publishes issue lists, nothing else',
   'lists:read': 'reads issue lists, nothing else',
+  feedback: 'sends feedback on documents, nothing else',
 };
 
 function describeKey(key) {
   if (key.kind === 'session') return KIND_WORDS.session;
-  const lists = key.scopes.find(scope => scope.startsWith('lists:'));
+  const lists = key.scopes.find(scope => scope.startsWith('lists:') || scope === 'feedback');
   if (lists) return KIND_WORDS[lists];
   return key.scopes.includes('answer') ? KIND_WORDS.answer : KIND_WORDS.see;
 }

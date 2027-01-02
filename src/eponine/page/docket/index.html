@@ -26,6 +26,7 @@
     <h2>Projects</h2>
     <div id="project-chips"></div>
   </div>
+  <div id="comments-view" class="views" hidden></div>
   <div class="rail-end">
     <button id="open-settings" class="view" type="button">Settings</button>
     <span id="who" class="who"></span>
@@ -59,9 +60,12 @@
   <div id="empty" class="empty nothing" hidden>
     <h2>Nothing waits for you.</h2>
     <p id="besides" class="muted"></p>
+    <button id="to-comments" class="quiet" type="button" hidden></button>
   </div>
 
   <section id="project-head" class="page" aria-label="This project" hidden></section>
+
+  <section id="comments" class="page" aria-label="Comments on documents" hidden></section>
 
   <section id="settings" class="page" aria-label="Settings" hidden>
     <h2 class="page-title">Settings</h2>

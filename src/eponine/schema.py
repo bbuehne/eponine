@@ -37,10 +37,11 @@ INBOUND: tuple[type[BaseModel], ...] = (
     models.ConnectIn, models.QueueIn, models.OutcomeIn, models.RespondIn, models.ResolveIn, models.SettingsIn,
     models.SignInIn, models.DeviceStartIn, models.DeviceTokenIn, models.DeviceDecideIn, models.KeyNewIn,
     models.PushSubscribeIn, models.PushUnsubscribeIn, models.ApnsDeviceIn, models.ApnsDeviceRemoveIn,
-    models.SigningKeyIn, models.MuteIn, models.DecisionsSeenIn, models.ShareIn, models.TeamMemberIn, models.TeamRemoveIn,
-    models.TeamRetentionIn, models.StakeholderQuestionIn, models.StakeholderEditIn, models.StakeholderAnswerIn,
+    models.SigningKeyIn, models.MuteIn, models.DecisionsSeenIn, models.ShareIn, models.ShareCommentsIn,
+    models.TeamMemberIn, models.TeamRemoveIn, models.TeamRetentionIn, models.StakeholderQuestionIn, models.StakeholderEditIn, models.StakeholderAnswerIn,
     models.StakeholderDecideIn, models.StakeholderPassOnIn, models.PassedOnSeenIn, models.LeftSeenIn, models.UploadIn,
-    models.StakeholderSettingsIn, models.IssueListIn, models.WatcherIn,
+    models.StakeholderSettingsIn, models.IssueListIn, models.WatcherIn, models.FeedbackIn, models.FeedbackMessage, models.DocumentsIn,
+    models.FeedbackSeenIn, models.FeedbackOutcomeIn, models.FeedbackReplyIn,
 )
 #: What the server sends back, and on the event stream.
 OUTBOUND: tuple[type[BaseModel], ...] = (
@@ -51,6 +52,8 @@ OUTBOUND: tuple[type[BaseModel], ...] = (
     models.Devices, models.Muted, models.DecisionsSeen, models.StakeholderQuestion, models.StakeholderQuestions,
     models.PassedOnSeen, models.LeftSeen, models.UploadStarted, models.PassedFileOpened, models.StakeholderSettings, models.IssueListTaken, models.IssueListDeleted, models.IssueList, models.IssueLists,
     models.Watcher, models.Dockets,
+    models.FeedbackProjects, models.FeedbackStatus, models.FeedbackOutcomeTaken, models.FeedbackStatuses, models.FeedbackReview, models.FeedbackSeen,
+    models.DocumentsTaken,
     *EVENTS.values(),
 )
 

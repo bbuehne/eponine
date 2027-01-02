@@ -1,6 +1,7 @@
 // What to show: everything, one kind, or one project; and a project's own page.
 
 import { $, el, fill } from '../shared/dom.js';
+import { openComments } from './comments.js';
 import { respond } from './given.js';
 import { colorOf, saveView, showProject } from './projects.js';
 import { KINDS } from './queue.js';
@@ -22,13 +23,17 @@ const view = (name, words, count, isOn, extra, onclick) => el('button', {
 export function drawRail(entries, projects) {
   const waiting = entries.filter(one => one.needs);
   const { kind, project: chosen } = state.view;
+  const isOpen = state.view.panel === 'comments';
   fill($('views'), ...Object.entries(KINDS).map(([id, [words, isOne]]) => view(id, words, waiting.filter(isOne).length,
-    id === kind && (id !== 'all' || !chosen), '', () => {
+    !isOpen && id === kind && (id !== 'all' || !chosen), '', () => {
       Object.assign(state.view, { kind: id, open: null, panel: null });
       saveView();
       if (id === 'all' && chosen) showProject(null);
       else render();
     })));
+  // Only while some wait, or are being looked at: most people never have any.
+  $('comments-view').hidden = !state.commentsWaiting && !isOpen;
+  fill($('comments-view'), view('comments', 'Comments', state.commentsWaiting, isOpen, '', () => openComments()));
   $('projects').hidden = !projects.length;
   fill($('project-chips'), ...projects.map(project => view(project.key, project.label, waiting.filter(one => one.project.key === project.key).length,
     project.key === chosen, ` project-chip pc-${colorOf(project.key)}`, () => showProject(project.key === chosen ? null : project.key))));

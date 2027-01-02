@@ -154,6 +154,15 @@ ol.steps li { display: flex; gap: 0.9rem; align-items: flex-start; padding: 0.7r
 .watched { border: 0; padding: 0; margin: 0.8rem 0; max-height: 40vh; overflow-y: auto; }
 .watched .check { margin: 0.35rem 0; }
 #watching select { max-width: 100%; }
+.comments { list-style: none; margin: 1.5rem 0 0; padding: 0; }
+.comment { padding: 1.2rem 0 1.4rem; border-top: 1px solid var(--line); outline-offset: 0.5rem; }
+.comment h3 { margin: 0.2rem 0; }
+.comment .small { font-size: 0.9rem; }
+.comment p { margin: 0.2rem 0; overflow-wrap: anywhere; }
+.comment blockquote { margin: 0.2rem 0 0.8rem; padding: 0.1rem 0 0.1rem 0.9rem; border-left: 3px solid var(--line); overflow-wrap: anywhere; white-space: pre-line; }
+.comment .comment-words { margin: 0.8rem 0 1rem; font-size: 1.125rem; white-space: pre-line; }
+.comment-end { min-height: 2.75rem; align-items: center; }
+.hidden-letter { margin: 0 0.15rem; padding: 0 0.3rem; border: 1px solid currentColor; border-radius: 4px; font-size: 0.75em; }
 .share-form { display: grid; gap: 0.5rem; justify-items: start; }
 .share-form .check { margin: 0.15rem 0; }
 .adding input { flex: 1 1 12rem; width: auto; }
@@ -346,6 +355,7 @@ a.button.quiet { background: transparent; border-color: var(--edge); color: var(
 [data-size="phone"][data-at="all"] .rail { padding: 0 1.1rem; }
 [data-size="phone"][data-at="all"] :is(#views, #project-chips) { display: flex; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; margin: 0 -1.1rem 0.6rem; padding: 3px 1.1rem; }
 [data-size="phone"][data-at="all"] #projects h2 { display: none; }
+[data-size="phone"][data-at="all"] #comments-view { margin-bottom: 0.6rem; }
 [data-size="phone"][data-at="all"] .view { width: auto; flex: none; min-height: 2.75rem; border-radius: 999px; padding: 0.3rem 1.1rem; background: #262d38; }
 [data-size="phone"][data-at="all"] .project-chip { background: var(--ground); }
 [data-size="phone"][data-at="all"] .project-chip .view-name::before { content: none; }

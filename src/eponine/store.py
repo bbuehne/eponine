@@ -70,13 +70,13 @@ class Key:
 
 def odd_scopes(kind: str, scopes: Iterable[str]) -> str | None:
     """What is wrong with asking for such a key, in words; None if nothing is.
-    Each client key is for one thing: the docket, or issue lists."""
+    Each client key is for one thing: the docket, issue lists, or feedback."""
     if kind == 'session':
         return ('a session key has no scopes: it publishes its own sessions and takes their answers'
                 if set(scopes) else None)
-    if set(scopes) in ({'see'}, {'see', 'answer'}, {'lists:publish'}, {'lists:read'}):
+    if set(scopes) in ({'see'}, {'see', 'answer'}, {'lists:publish'}, {'lists:read'}, {'feedback'}):
         return None
-    return 'a client key needs see, or see and answer; or, for issue lists alone, lists:publish or lists:read'
+    return 'a client key needs see, or see and answer; or, for issue lists alone, lists:publish or lists:read; or, for feedback on documents alone, feedback'
 
 
 def hash_key(secret: str) -> str:
@@ -339,13 +339,14 @@ class Store:
         for a session to trust before any answer comes."""
         people = self.answerers_for(owner_id)
         rows = self._all(
-            'SELECT s.fingerprint, s.public_key, s.created_at, k.label, p.name FROM signing_keys s'
+            'SELECT s.fingerprint, s.public_key, s.created_at, k.label, k.scopes, p.name FROM signing_keys s'
             ' JOIN keys k ON k.id = s.key_id JOIN people p ON p.id = k.person_id'
             f' WHERE k.person_id IN ({",".join("?" * len(people))}) AND k.revoked_at IS NULL'
             ' AND (k.expires_at IS NULL OR k.expires_at > ?) ORDER BY s.created_at',
             (*people, self.now()))
         return [{'fingerprint': row['fingerprint'], 'signerKey': row['public_key'], 'person': row['name'],
-                 'label': row['label'], 'registeredAt': row['created_at']} for row in rows]
+                 'label': row['label'], 'registeredAt': row['created_at'], 'feedbackOnly': row['scopes'] == 'feedback'}
+                for row in rows]
 
     def devices_at(self, owner_id: int) -> float | None:
         """When devices_for last changed: a device registered, its key was
@@ -431,46 +432,69 @@ class Store:
     # A share names one of its owner's projects, on its machine, or all of them
     # (`everything`: those that start later too), and a person or a team. It lets them see the project's sessions and, with can_answer,
     # answer them; with straight_through those answers reach the session
-    # without waiting for the owner's OK. A session's own calls (its queue, its
+    # without waiting for the owner's OK; and with comments_through, a switch of
+    # its own, so do their comments on documents. A session's own calls (its queue, its
     # answers, its end) stay its owner's.
 
     def add_share(self, owner_id: int, machine: str, root: str, *, person_id: int | None = None,
                   team_id: int | None = None, can_answer: bool = False, straight_through: bool = False,
-                  stakeholder: bool = False, can_upload: bool = False, everything: bool = False) -> int:
+                  stakeholder: bool = False, can_upload: bool = False, everything: bool = False,
+                  can_comment: bool | None = None, comments_through: bool = False) -> int:
         """A share of a project's sessions; or, with `stakeholder`, of its
         stakeholder questions alone, granting nothing over its sessions; or,
-        with `everything`, of every project's sessions, whatever the root."""
+        with `everything`, of every project's sessions, whatever the root.
+        `can_comment`, for one person: None leaves it as it was, or off."""
         if everything:
             machine = root = ''
         if stakeholder:
             can_answer = straight_through = False
+        straight_through = can_answer and straight_through
+        if person_id is None:
+            can_comment = False
+        comments_through = straight_through and bool(can_comment) and comments_through
         # Shared again with the same person or team: the share changes to what
         # is asked now. (Being a stakeholder is another share of its own.)
         for known in self._all('SELECT * FROM shares WHERE owner_id = ? AND machine = ? AND person_id IS ? AND team_id IS ?'
                                ' AND stakeholder = ? AND everything = ?',
                                (owner_id, machine, person_id, team_id, int(stakeholder), int(everything))):
             if same_project(known['root'], root):
-                if not self._run('UPDATE shares SET can_answer = ?, straight_through = ?, can_upload = ? WHERE id = ?',
-                                 (int(can_answer), int(can_answer and straight_through), int(can_upload),
-                                  known['id'])).rowcount:
+                if not self._run('UPDATE shares SET can_answer = ?, straight_through = ?, comments_through = ?,'
+                                 ' can_upload = ?, can_comment = COALESCE(?, can_comment) WHERE id = ?',
+                                 (int(can_answer), int(straight_through), int(comments_through), int(can_upload),
+                                  None if can_comment is None else int(can_comment), known['id'])).rowcount:
                     continue  # Removed at this moment: it is made anew.
                 if bool(known['can_answer']) != can_answer:
                     self.answerers_changed(owner_id)
                 self.audit('share.change', person_id=owner_id, detail={'share': known['id'], 'answer': can_answer,
-                                                                       'through': straight_through, 'upload': can_upload})
+                                                                       'through': straight_through, 'comment': can_comment,
+                                                                       'comments': comments_through,
+                                                                       'upload': can_upload})
                 return int(known['id'])
         cursor = self._run(
             'INSERT INTO shares (owner_id, machine, root, person_id, team_id, can_answer, straight_through, created_at,'
-            ' stakeholder, can_upload, everything) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            (owner_id, machine, root, person_id, team_id, int(can_answer), int(can_answer and straight_through),
-             self.now(), int(stakeholder), int(can_upload), int(everything)))
+            ' stakeholder, can_upload, everything, can_comment, comments_through) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (owner_id, machine, root, person_id, team_id, int(can_answer), int(straight_through),
+             self.now(), int(stakeholder), int(can_upload), int(everything), int(bool(can_comment)), int(comments_through)))
         share_id = int(cursor.lastrowid or 0)
         self.audit('share.add', person_id=owner_id, detail={'share': share_id, 'machine': machine, 'root': root,
                                                             'person': person_id, 'team': team_id,
                                                             'answer': can_answer, 'through': straight_through,
+                                                            'comment': bool(can_comment), 'comments': comments_through,
                                                             'stakeholder': stakeholder, 'upload': can_upload,
                                                             'everything': everything})
         return share_id
+
+    def let_comment(self, share_id: int, owner_id: int, allowed: bool, through: bool) -> bool:
+        """Whether a share's person may send comments, and whether those go
+        straight through: nothing else of the share. False for a team's, and
+        for `through` when its answers don't go straight through, or no longer do."""
+        through = allowed and through
+        turned = self._run('UPDATE shares SET can_comment = ?, comments_through = ? WHERE id = ? AND owner_id = ?'
+                           ' AND person_id IS NOT NULL AND (straight_through = 1 OR NOT ?)',
+                           (int(allowed), int(through), share_id, owner_id, int(through))).rowcount > 0
+        if turned:
+            self.audit('share.comments', person_id=owner_id, detail={'share': share_id, 'comment': allowed, 'comments': through})
+        return turned
 
     def people_of_share(self, share: sqlite3.Row) -> list[int]:
         """Whom a share reaches: its person, or its team's members."""
@@ -517,7 +541,8 @@ class Store:
             if not share['everything'] and (share['machine'] != target['machine']
                                             or not same_project(share['root'], root)):
                 continue
-            found = found or {'role': 'shared', 'answer': False, 'through': False, 'owner': share['owner_name'],
+            found = found or {'role': 'shared', 'answer': False, 'through': False,
+                              'owner': share['owner_name'],
                               'muted': self.is_muted(person_id, target)}
             found['answer'] = found['answer'] or bool(share['can_answer'])
             found['through'] = found['through'] or bool(share['straight_through'])
@@ -525,7 +550,8 @@ class Store:
 
     def visible_targets(self, person_id: int) -> list[tuple[sqlite3.Row, dict[str, Any]]]:
         """A person's own targets, then those shared with them."""
-        seen = [(target, {'role': 'owner', 'answer': True, 'through': True}) for target in self.targets_of(person_id)]
+        seen = [(target, {'role': 'owner', 'answer': True, 'through': True})
+                for target in self.targets_of(person_id)]
         owners = {share['owner_id'] for share in self.shares_reaching(person_id)} - {person_id}
         for owner in owners:
             for target in self.targets_of(owner):
@@ -1213,19 +1239,22 @@ class Store:
 
     def connect_target(self, key: Key, tool: str, session_id: str, name: str, cwd: str, root: str,
                        repo_root: str | None, machine: str, project: str | None = None,
-                       actions: Iterable[str] = (), origin: str | None = None) -> str:
+                       actions: Iterable[str] = (), origin: str | None = None, repository: str | None = None) -> str:
         target_id = target_id_of(key.person_id, tool, session_id)
         now = self.now()
         is_new = self.target(target_id) is None
         self._run(
             'INSERT INTO targets (id, person_id, tool, session_id, name, cwd, root, repo_root, machine, project,'
-            ' key_id, connected_at, last_seen, actions, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ' key_id, connected_at, last_seen, actions, origin, repository)'
+            ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             ' ON CONFLICT (id) DO UPDATE SET name = excluded.name, cwd = excluded.cwd, root = excluded.root,'
             ' repo_root = excluded.repo_root, machine = excluded.machine, project = excluded.project,'
             ' key_id = excluded.key_id, connected_at = excluded.connected_at, last_seen = excluded.last_seen,'
-            ' actions = excluded.actions, origin = excluded.origin, ended_at = NULL',
+            ' actions = excluded.actions, origin = excluded.origin, repository = excluded.repository, ended_at = NULL,'
+            # Those of the project it was in before are not this one's.
+            " documents = CASE WHEN targets.repository IS excluded.repository THEN targets.documents ELSE '[]' END",
             (target_id, key.person_id, tool, session_id, name, cwd, root, repo_root, machine, project, key.id,
-             now, now, ','.join(name for name in EXTRA_ACTIONS if name in set(actions)), origin),
+             now, now, ','.join(name for name in EXTRA_ACTIONS if name in set(actions)), origin, repository),
         )
         self.audit('target.connect', person_id=key.person_id, key_id=key.id, target_id=target_id,
                    detail={'tool': tool, 'name': name, 'machine': machine})

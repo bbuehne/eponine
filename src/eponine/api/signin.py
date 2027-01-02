@@ -10,7 +10,7 @@ import urllib.parse
 from collections import defaultdict
 from typing import Annotated, Any
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Request
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from ..access import AccessUnavailable, HEADER as ACCESS_HEADER
@@ -185,7 +185,18 @@ def add(app: FastAPI, server: Server) -> None:
 
     @app.post('/v1/signout', response_model=Ended)
     def sign_out(request: Request, response: Response,
+                 authorization: Annotated[str | None, Header()] = None,
                  docket_key: Annotated[str | None, Cookie()] = None) -> dict[str, Any]:
+        """Ends the key it is called with: the page's cookie, or an app's own."""
+        if authorization is not None and authorization.startswith('Bearer '):
+            key = store.key_for(authorization.removeprefix('Bearer ').strip())
+            if key is not None and key.kind != 'client':
+                raise HTTPException(403, 'only an app signs itself out; end a session\'s key where the keys are listed')
+            if key is not None:
+                store.revoke_key(key.id)
+                if store.signing_key(key.id) is not None:
+                    server.devices_changed(key.person_id)
+            return {'ended': True}
         if docket_key and not same_origin(request):
             raise HTTPException(403, 'sign out from this server\'s own page')
         if docket_key:

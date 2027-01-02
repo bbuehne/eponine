@@ -54,12 +54,40 @@ async function fillSharing(box, project) {
     })));
     return;
   }
+  const error = el('p', { class: 'error', role: 'alert' });
+  // Whether someone may send comments; and, where their answers go straight to
+  // Claude, whether those do. The second goes with the first.
+  const commentSwitches = one => {
+    const may = el('input', { type: 'checkbox', checked: one.canComment, 'aria-label': `${one.person} may send comments on documents` });
+    const through = el('input', { type: 'checkbox', checked: one.commentsThrough, 'aria-label': `Comments from ${one.person} go straight to Claude` });
+    const further = el('label', { class: 'check', hidden: !one.canComment || !one.straightThrough }, [through, ' And they go straight to Claude, and its replies straight back: they can start it on a turn']);
+    const change = async () => {
+      const was = { may: one.canComment, through: one.commentsThrough };
+      may.disabled = through.disabled = true;
+      try {
+        const now = await call('POST', `/v1/shares/${encodeURIComponent(one.id)}/comments`, { allowed: may.checked, through: may.checked && through.checked });
+        Object.assign(one, { canComment: now.canComment, commentsThrough: now.commentsThrough });
+        error.textContent = '';
+      } catch (failure) {
+        error.textContent = asText(failure.message);
+        Object.assign(one, { canComment: was.may, commentsThrough: was.through });
+      }
+      may.checked = one.canComment;
+      through.checked = one.commentsThrough;
+      further.hidden = !one.canComment || !one.straightThrough;
+      may.disabled = through.disabled = false;
+    };
+    may.addEventListener('change', change);
+    through.addEventListener('change', change);
+    return [el('label', { class: 'check' }, [may, ' May send comments on documents']), further];
+  };
   const given = shares.given.filter(one => one.everything || (one.machine === project.machine && sameRoot(one.root, project.root)));
   const list = given.length
     ? el('ul', { class: 'share-list' }, given.map(one => el('li', {}, [
       el('span', { text: one.person ? one.person : `team ${asText(one.team)}` }),
       el('span', { class: 'muted', text: one.stakeholder ? 'stakeholder: its stakeholder questions only'
         : (one.everything ? 'all your projects: ' : '') + (!one.canAnswer ? 'sees' : one.straightThrough ? 'answers, straight through' : 'answers, with your OK') }),
+      ...(one.person ? commentSwitches(one) : []),
       one.stakeholder && one.person ? el('label', { class: 'check' }, [el('input', { type: 'checkbox', checked: one.canUpload,
         'aria-label': `${one.person} may send files`, onchange: event => letSend(one, event.target) }), ' May send files, when a question asks for some']) : null,
       el('button', {
@@ -73,7 +101,6 @@ async function fillSharing(box, project) {
       }),
     ])))
     : el('p', { class: 'muted', text: 'Not shared with anyone.' });
-  const error = el('p', { class: 'error', role: 'alert' });
   const letSend = (one, box) => call('POST', '/v1/shares', { machine: one.machine, root: one.root, person: one.person, stakeholder: true, canUpload: box.checked })
     .then(() => loadStakeholder(true))
     .catch(failure => { error.textContent = asText(failure.message); box.checked = !box.checked; });
@@ -85,7 +112,9 @@ async function fillSharing(box, project) {
       const who = fields.who.value;
       const stakeholder = fields.stakeholder.checked;
       const body = { ...(fields.everything.checked ? { everything: true } : { machine: project.machine, root: project.root }), canAnswer: !stakeholder && fields.answer.checked,
-        straightThrough: !stakeholder && fields.answer.checked && fields.through.checked, stakeholder };
+        straightThrough: !stakeholder && fields.answer.checked && fields.through.checked,
+        canComment: fields.comment.checked,
+        commentsThrough: !stakeholder && fields.answer.checked && fields.through.checked && fields.comment.checked && fields.comments.checked, stakeholder };
       if (who.startsWith('team:')) body.team = Number(who.slice(5));
       else body.person = fields.person.value.trim();
       if (!body.team && !body.person) return;
@@ -105,6 +134,8 @@ async function fillSharing(box, project) {
     el('input', { name: 'person', type: 'text', placeholder: 'Their name on this server', 'aria-label': 'Person', autocomplete: 'off' }),
     el('label', { class: 'check' }, [el('input', { name: 'answer', type: 'checkbox' }), ' Can answer']),
     el('label', { class: 'check' }, [el('input', { name: 'through', type: 'checkbox' }), ' Answers go straight to Claude (no OK from you)']),
+    el('label', { class: 'check' }, [el('input', { name: 'comment', type: 'checkbox' }), ' Can send comments on documents (not for a team)']),
+    el('label', { class: 'check' }, [el('input', { name: 'comments', type: 'checkbox' }), ' Comments go straight to Claude too, where answers do, and its replies straight back: they can start it on a turn']),
     el('label', { class: 'check' }, [el('input', { name: 'everything', type: 'checkbox' }), ' All my projects, and any I start later']),
     el('label', { class: 'check' }, [el('input', { name: 'stakeholder', type: 'checkbox' }),
       ' As a stakeholder instead: they see and answer this project\'s stakeholder questions only']),
@@ -140,6 +171,6 @@ async function fillSharing(box, project) {
   const watched = await watchedLine(project);
   fill(box,
     el('h3', { text: 'Shared with' }), list, form, error, watched, session ? approval : null, session ? looking : null, session ? discord : null,
-    el('p', { class: 'hint', text: 'They see this project\'s questions and tasks, not your machine or folders. An answer from them is a prompt to your Claude: it waits for your OK unless you let it straight through.' }),
+    el('p', { class: 'hint', text: 'They see this project\'s questions and tasks, not your machine or folders. An answer from them is a prompt to your Claude: it waits for your OK unless you let it straight through. Comments on documents reach you only from people you let send them, and wait for your OK too, unless you let those straight through.' }),
   );
 }

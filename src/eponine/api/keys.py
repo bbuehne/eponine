@@ -15,7 +15,7 @@ from .server import Server
 
 def add(app: FastAPI, server: Server) -> None:
     store = server.store
-    answering = server.answering
+    signing = server.signing
     managing = server.managing
 
     def key_view(row: Any, current: Key) -> dict[str, Any]:
@@ -56,12 +56,12 @@ def add(app: FastAPI, server: Server) -> None:
         return {'revoked': True}
 
     @app.get('/v1/signing-key', response_model=SigningKey)
-    def get_signing_key(key: Annotated[Key, Depends(answering)]) -> dict[str, Any]:
+    def get_signing_key(key: Annotated[Key, Depends(signing)]) -> dict[str, Any]:
         registered = store.signing_key(key.id)
         return {'fingerprint': None if registered is None else registered['fingerprint']}
 
     @app.put('/v1/signing-key', response_model=SigningKey)
-    def put_signing_key(body: SigningKeyIn, key: Annotated[Key, Depends(answering)]) -> dict[str, Any]:
+    def put_signing_key(body: SigningKeyIn, key: Annotated[Key, Depends(signing)]) -> dict[str, Any]:
         try:
             public_key_of(body.publicKey)
         except ValueError as error:

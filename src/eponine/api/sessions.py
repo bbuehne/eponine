@@ -12,6 +12,7 @@ from ..models import (
     QueueTaken, Responses,
     LeftSeen, LeftSeenIn, PassedOnSeen, PassedOnSeenIn,
 )
+from ..feedback import Feedback
 from ..push import level_of
 from ..store import Key, project_of, target_id_of
 from .server import Server, watching
@@ -35,6 +36,7 @@ def add(app: FastAPI, server: Server) -> None:
     push = server.push
     deciding = server.deciding
     as_target = server.as_target
+    feedback = Feedback(store, server.comments_changed)
 
     @app.post('/v1/targets', response_model=Connected)
     def connect(body: ConnectIn, key: Annotated[Key, Depends(as_target)]) -> dict[str, Any]:
@@ -43,7 +45,7 @@ def add(app: FastAPI, server: Server) -> None:
         known = store.target(target_id_of(key.person_id, body.tool, body.session))
         seen_by = [] if known is None else store.audience_of(known)
         target_id = store.connect_target(key, body.tool, body.session, body.name, body.cwd, body.root,
-                                         body.repoRoot, body.machine, body.project, body.actions, body.origin)
+                                         body.repoRoot, body.machine, body.project, body.actions, body.origin, body.repository)
         if body.service is not None:
             store.register_service(key.person_id, body.tool, body.service.name)
         target = server.owned_target(target_id, key)
@@ -105,31 +107,32 @@ def add(app: FastAPI, server: Server) -> None:
         target = server.owned_target(target_id, key)
         store.touch_target(target_id)
 
-        def take() -> tuple[list[dict[str, Any]], list[Any], list[Any], list[dict[str, Any]]]:
+        def take() -> tuple[list[dict[str, Any]], list[Any], list[Any], list[dict[str, Any]], list[dict[str, Any]]]:
             now = store.target(target_id)
             if now is None or now['ended_at'] is not None:
                 # Nobody is there to get it: it waits for the session to
                 # connect again, or goes to the project's next one.
-                return [], [], [], []
+                return [], [], [], [], []
             return (store.take_for_delivery(target_id, REDELIVER_AFTER), store.take_decisions(target, REDELIVER_AFTER),
-                    store.take_passed_on(target, REDELIVER_AFTER), store.take_left(target, REDELIVER_AFTER))
+                    store.take_passed_on(target, REDELIVER_AFTER), store.take_left(target, REDELIVER_AFTER),
+                    feedback.take(now, REDELIVER_AFTER))
 
         names = [target_id] if dockets is None else [target_id, watching(target_id)]
         with hub.listening(*names) as woken:
-            waiting, decided, passed, left = take()
+            waiting, decided, passed, left, said = take()
             is_news = (drafts is not None and drafts != store.drafts_of(target)
                        or dockets is not None and dockets != (server.dockets_for(target)['mark'] or ''))
-            if not (waiting or decided or passed or left or is_news) and wait > 0:
+            if not (waiting or decided or passed or left or said or is_news) and wait > 0:
                 await woken(wait)
                 if not store.key_works(key.id):
                     # Revoked while it waited: what came since is not for it.
                     raise HTTPException(401, 'unknown, revoked or expired key')
-                waiting, decided, passed, left = take()
+                waiting, decided, passed, left, said = take()
         for response in waiting:
             server.announce_response(key.person_id, response['id'])
         return {'responses': waiting, 'devicesAt': store.devices_at(key.person_id),
                 'decisions': [decision_view(store, row) for row in decided],
-                'passedOn': [passed_view(row) for row in passed], 'left': left,
+                'passedOn': [passed_view(row) for row in passed], 'left': left, 'feedback': said,
                 'drafts': store.drafts_of(target), 'dockets': server.dockets_for(target)['mark']}
 
     @app.post('/v1/targets/{target_id}/responses/{response_id}/outcome', response_model=OutcomeTaken)

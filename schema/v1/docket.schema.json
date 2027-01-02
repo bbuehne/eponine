@@ -4,7 +4,7 @@
   "title": "Eponine messages, api 1",
   "description": "Every message Eponine takes and sends. Made from the server's own models by `python -m eponine.schema`: edit the models, not this file. A few rules are not here, as JSON Schema cannot say them: a tool's `content` and `meta` may nest at most 8 levels, the object itself being level 0 and any value inside it one level down; a number must be one JSON can carry; an id is listed once; and a date is a real one.",
   "x-api": 1,
-  "x-formats": "9a7c9ca9c7c96450",
+  "x-formats": "b5bb53eceeae1873",
   "x-endpoints": [
     {
       "method": "POST",
@@ -41,6 +41,54 @@
       "path": "/v1/events",
       "request": null,
       "response": "text/event-stream: see x-events"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/feedback",
+      "request": null,
+      "response": "#/$defs/FeedbackStatuses"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/feedback",
+      "request": "#/$defs/FeedbackIn",
+      "response": "#/$defs/FeedbackStatus"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/feedback/projects",
+      "request": null,
+      "response": "#/$defs/FeedbackProjects"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/feedback/review",
+      "request": null,
+      "response": "#/$defs/FeedbackReview"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/feedback/{message_id}/dismiss",
+      "request": null,
+      "response": "#/$defs/FeedbackStatus"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/feedback/{message_id}/pass-on",
+      "request": null,
+      "response": "#/$defs/FeedbackStatus"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/feedback/{message_id}/reply",
+      "request": "#/$defs/FeedbackReplyIn",
+      "response": "#/$defs/FeedbackStatus"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/feedback/{message_id}/withdraw",
+      "request": null,
+      "response": "#/$defs/FeedbackStatus"
     },
     {
       "method": "GET",
@@ -154,6 +202,12 @@
       "method": "POST",
       "path": "/v1/shares",
       "request": "#/$defs/ShareIn",
+      "response": "#/$defs/Share"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/shares/{share_id}/comments",
+      "request": "#/$defs/ShareCommentsIn",
       "response": "#/$defs/Share"
     },
     {
@@ -283,10 +337,28 @@
       "response": "#/$defs/Dockets"
     },
     {
+      "method": "PUT",
+      "path": "/v1/targets/{target_id}/documents",
+      "request": "#/$defs/DocumentsIn",
+      "response": "#/$defs/DocumentsTaken"
+    },
+    {
       "method": "POST",
       "path": "/v1/targets/{target_id}/end",
       "request": null,
       "response": "#/$defs/Ended"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/targets/{target_id}/feedback/seen",
+      "request": "#/$defs/FeedbackSeenIn",
+      "response": "#/$defs/FeedbackSeen"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/targets/{target_id}/feedback/{message_id}/outcome",
+      "request": "#/$defs/FeedbackOutcomeIn",
+      "response": "#/$defs/FeedbackOutcomeTaken"
     },
     {
       "method": "PUT",
@@ -403,6 +475,7 @@
     "queue": "#/$defs/QueueChanged",
     "response": "#/$defs/Response",
     "stakeholder": "#/$defs/StakeholderChanged",
+    "feedback": "#/$defs/FeedbackChanged",
     "issue-list": "#/$defs/IssueListChanged"
   },
   "$defs": {
@@ -601,6 +674,20 @@
           ],
           "default": null,
           "title": "Origin"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^github\\.com/[a-z0-9_.-]+/[a-z0-9_.-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repository"
         }
       },
       "required": [
@@ -925,6 +1012,11 @@
         "registeredAt": {
           "title": "Registeredat",
           "type": "number"
+        },
+        "feedbackOnly": {
+          "default": false,
+          "title": "Feedbackonly",
+          "type": "boolean"
         }
       },
       "required": [
@@ -1018,7 +1110,7 @@
     },
     "DeviceStartIn": {
       "additionalProperties": false,
-      "description": "A device asking to be signed in. `label` names it in the person's\nlist of keys, such as \"Sam's desktop, Claude Code\". A machine running\nClaude Code asks for a `session` key (the default); an app that shows and\nanswers the docket, such as a phone's, for a `client` key with `see`, or\n`see` and `answer`; one that only publishes or reads issue lists, for\n`lists:publish` or `lists:read`.",
+      "description": "A device asking to be signed in. `label` names it in the person's\nlist of keys, such as \"Sam's desktop, Claude Code\". A machine running\nClaude Code asks for a `session` key (the default); an app that shows and\nanswers the docket, such as a phone's, for a `client` key with `see`, or\n`see` and `answer`; one that only publishes or reads issue lists, for\n`lists:publish` or `lists:read`; one that sends feedback on documents, for\n`feedback`.",
       "properties": {
         "label": {
           "maxLength": 200,
@@ -1042,7 +1134,8 @@
               "see",
               "answer",
               "lists:publish",
-              "lists:read"
+              "lists:read",
+              "feedback"
             ],
             "type": "string"
           },
@@ -1377,6 +1470,41 @@
       "title": "Dockets",
       "type": "object"
     },
+    "DocumentsIn": {
+      "additionalProperties": false,
+      "description": "The documents a session looks after, by path: feedback on one goes to\nit before others. Replaces the last list.",
+      "properties": {
+        "paths": {
+          "items": {
+            "maxLength": 1024,
+            "pattern": "^([^/.\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]|\\.[^/.\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]|\\.\\.[^/\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\])[^/\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]*(/([^/.\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]|\\.[^/.\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]|\\.\\.[^/\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\])[^/\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]*)*$",
+            "type": "string"
+          },
+          "maxItems": 500,
+          "title": "Paths",
+          "type": "array"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "title": "DocumentsIn",
+      "type": "object"
+    },
+    "DocumentsTaken": {
+      "additionalProperties": false,
+      "properties": {
+        "documents": {
+          "title": "Documents",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "documents"
+      ],
+      "title": "DocumentsTaken",
+      "type": "object"
+    },
     "Ended": {
       "additionalProperties": false,
       "properties": {
@@ -1389,6 +1517,720 @@
         "ended"
       ],
       "title": "Ended",
+      "type": "object"
+    },
+    "FeedbackChanged": {
+      "additionalProperties": false,
+      "description": "What waits for this person as a project's owner changed: read it again.",
+      "properties": {
+        "waiting": {
+          "title": "Waiting",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "waiting"
+      ],
+      "title": "FeedbackChanged",
+      "type": "object"
+    },
+    "FeedbackEarlier": {
+      "additionalProperties": false,
+      "description": "An earlier message, and what a session made of it, if it did yet.",
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "what": {
+          "anyOf": [
+            {
+              "enum": [
+                "done",
+                "declined",
+                "question"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "What"
+        },
+        "reply": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reply"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "FeedbackEarlier",
+      "type": "object"
+    },
+    "FeedbackGiven": {
+      "additionalProperties": false,
+      "description": "Feedback on a document, for one session of the project. What counts is\nin `signed`, once the session has checked the signature. `level` is what\nthe sender may do in the project, as the server has it: only an `owner`\nwhose device is trusted on the session's own computer gives instructions.\nEveryone else's words are something to weigh.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "signed": {
+          "title": "Signed",
+          "type": "string"
+        },
+        "signature": {
+          "$ref": "#/$defs/Signature"
+        },
+        "signerKey": {
+          "title": "Signerkey",
+          "type": "string"
+        },
+        "person": {
+          "title": "Person",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "owner",
+            "trusted",
+            "contributor",
+            "reader"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "passedOnBy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Passedonby"
+        },
+        "takenBefore": {
+          "default": false,
+          "title": "Takenbefore",
+          "type": "boolean"
+        },
+        "receivedAt": {
+          "title": "Receivedat",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "signed",
+        "signature",
+        "signerKey",
+        "person",
+        "level",
+        "receivedAt"
+      ],
+      "title": "FeedbackGiven",
+      "type": "object"
+    },
+    "FeedbackIn": {
+      "additionalProperties": false,
+      "description": "`signed` is a FeedbackMessage as JSON text; `signature` the device's\nover its UTF-8 bytes (ECDSA P-256 with SHA-256, as r and s, base64url).",
+      "properties": {
+        "signed": {
+          "maxLength": 40000,
+          "minLength": 2,
+          "title": "Signed",
+          "type": "string"
+        },
+        "signature": {
+          "pattern": "^[A-Za-z0-9_-]{86}$",
+          "title": "Signature",
+          "type": "string"
+        }
+      },
+      "required": [
+        "signed",
+        "signature"
+      ],
+      "title": "FeedbackIn",
+      "type": "object"
+    },
+    "FeedbackMessage": {
+      "additionalProperties": false,
+      "description": "What `signed` holds, as JSON. A `request` is an instruction only when\nits sender owns the project, and then about this document alone.",
+      "properties": {
+        "for": {
+          "const": "eponine-feedback-1",
+          "title": "For",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "note",
+            "question",
+            "suggestion",
+            "request"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+          "title": "Text",
+          "type": "string"
+        },
+        "repository": {
+          "maxLength": 200,
+          "pattern": "^github\\.com/[a-z0-9_.-]+/[a-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "owner": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+          "title": "Owner",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 1024,
+          "pattern": "^([^/.\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]|\\.[^/.\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]|\\.\\.[^/\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\])[^/\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]*(/([^/.\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]|\\.[^/.\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]|\\.\\.[^/\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\])[^/\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069\\\\]*)*$",
+          "title": "Path",
+          "type": "string"
+        },
+        "branch": {
+          "maxLength": 255,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+          "title": "Branch",
+          "type": "string"
+        },
+        "commit": {
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "title": "Commit",
+          "type": "string"
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selection"
+        },
+        "anchor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PassageAnchor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replyTo": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replyto"
+        },
+        "sentAt": {
+          "maximum": 9007199254740992,
+          "minimum": 0,
+          "title": "Sentat",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "for",
+        "id",
+        "kind",
+        "text",
+        "repository",
+        "owner",
+        "path",
+        "branch",
+        "commit",
+        "sentAt"
+      ],
+      "title": "FeedbackMessage",
+      "type": "object"
+    },
+    "FeedbackOutcomeIn": {
+      "additionalProperties": false,
+      "description": "What a session made of a message, for whoever sent it.",
+      "properties": {
+        "what": {
+          "enum": [
+            "done",
+            "declined",
+            "question"
+          ],
+          "title": "What",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "maxLength": 4000,
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "what"
+      ],
+      "title": "FeedbackOutcomeIn",
+      "type": "object"
+    },
+    "FeedbackOutcomeTaken": {
+      "additionalProperties": false,
+      "description": "`held`: the project's owner looks at the reply before the sender sees it.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "review",
+            "waiting",
+            "delivered",
+            "answered",
+            "dismissed",
+            "withdrawn",
+            "expired"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "owner",
+            "trusted",
+            "contributor",
+            "reader"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "what": {
+          "anyOf": [
+            {
+              "enum": [
+                "done",
+                "declined",
+                "question"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "What"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "held": {
+          "default": false,
+          "title": "Held",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "level"
+      ],
+      "title": "FeedbackOutcomeTaken",
+      "type": "object"
+    },
+    "FeedbackProject": {
+      "additionalProperties": false,
+      "description": "A repository whose sessions this person can send feedback to, and whose\nthey are. The same repository may come once for each of several owners: the\nsender chooses, as a session's word is all there is for its repository.",
+      "properties": {
+        "repository": {
+          "title": "Repository",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "owner": {
+          "title": "Owner",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "owner",
+            "trusted",
+            "contributor",
+            "reader"
+          ],
+          "title": "Level",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "name",
+        "owner",
+        "level"
+      ],
+      "title": "FeedbackProject",
+      "type": "object"
+    },
+    "FeedbackProjects": {
+      "additionalProperties": false,
+      "properties": {
+        "projects": {
+          "items": {
+            "$ref": "#/$defs/FeedbackProject"
+          },
+          "title": "Projects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "projects"
+      ],
+      "title": "FeedbackProjects",
+      "type": "object"
+    },
+    "FeedbackReply": {
+      "additionalProperties": false,
+      "description": "What a session made of a message, before its sender sees it.",
+      "properties": {
+        "what": {
+          "enum": [
+            "done",
+            "declined",
+            "question"
+          ],
+          "title": "What",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "at": {
+          "title": "At",
+          "type": "number"
+        }
+      },
+      "required": [
+        "what",
+        "text",
+        "at"
+      ],
+      "title": "FeedbackReply",
+      "type": "object"
+    },
+    "FeedbackReplyIn": {
+      "additionalProperties": false,
+      "description": "What the owner decides on a session's reply that waits for them: whether\nit goes to who wrote the message.",
+      "properties": {
+        "send": {
+          "title": "Send",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "send"
+      ],
+      "title": "FeedbackReplyIn",
+      "type": "object"
+    },
+    "FeedbackReview": {
+      "additionalProperties": false,
+      "description": "The oldest 20 that wait; `waiting` is how many do in all.",
+      "properties": {
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/FeedbackToReview"
+          },
+          "title": "Messages",
+          "type": "array"
+        },
+        "waiting": {
+          "title": "Waiting",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "messages",
+        "waiting"
+      ],
+      "title": "FeedbackReview",
+      "type": "object"
+    },
+    "FeedbackSeen": {
+      "additionalProperties": false,
+      "properties": {
+        "seen": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Seen",
+          "type": "array"
+        }
+      },
+      "required": [
+        "seen"
+      ],
+      "title": "FeedbackSeen",
+      "type": "object"
+    },
+    "FeedbackSeenIn": {
+      "additionalProperties": false,
+      "description": "Messages a session has.",
+      "properties": {
+        "ids": {
+          "items": {
+            "pattern": "^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$",
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "title": "FeedbackSeenIn",
+      "type": "object"
+    },
+    "FeedbackStatus": {
+      "additionalProperties": false,
+      "description": "What became of a message. `review`: the project's owner looks first;\n`waiting`: no session has it yet; then `delivered`, also while a reply waits\nfor the owner's OK, and `answered`, with\n`what`, `text` and `at`; or `dismissed` by the owner, `withdrawn`, or\n`expired`, when nobody dealt with it in 90 days.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "review",
+            "waiting",
+            "delivered",
+            "answered",
+            "dismissed",
+            "withdrawn",
+            "expired"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "owner",
+            "trusted",
+            "contributor",
+            "reader"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "what": {
+          "anyOf": [
+            {
+              "enum": [
+                "done",
+                "declined",
+                "question"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "What"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "level"
+      ],
+      "title": "FeedbackStatus",
+      "type": "object"
+    },
+    "FeedbackStatuses": {
+      "additionalProperties": false,
+      "properties": {
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/FeedbackStatus"
+          },
+          "title": "Messages",
+          "type": "array"
+        }
+      },
+      "required": [
+        "messages"
+      ],
+      "title": "FeedbackStatuses",
+      "type": "object"
+    },
+    "FeedbackToReview": {
+      "additionalProperties": false,
+      "description": "A message that waits for the project's owner, or a session's `reply` to\none (see FeedbackReplyIn). `level` is what its sender\nmay do in the project now; null once it is no longer shared with them.\n`follows` is the sender's earlier message that it replies to, if any.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "person": {
+          "title": "Person",
+          "type": "string"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "enum": [
+                "owner",
+                "trusted",
+                "contributor",
+                "reader"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Level"
+        },
+        "project": {
+          "title": "Project",
+          "type": "string"
+        },
+        "follows": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedbackEarlier"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reply": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedbackReply"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "receivedAt": {
+          "title": "Receivedat",
+          "type": "number"
+        },
+        "message": {
+          "$ref": "#/$defs/FeedbackMessage"
+        }
+      },
+      "required": [
+        "id",
+        "person",
+        "level",
+        "project",
+        "receivedAt",
+        "message"
+      ],
+      "title": "FeedbackToReview",
       "type": "object"
     },
     "FileVote": {
@@ -1953,7 +2795,8 @@
               "see",
               "answer",
               "lists:publish",
-              "lists:read"
+              "lists:read",
+              "feedback"
             ],
             "type": "string"
           },
@@ -2311,6 +3154,85 @@
         "state"
       ],
       "title": "OutcomeTaken",
+      "type": "object"
+    },
+    "PassageAnchor": {
+      "additionalProperties": false,
+      "description": "Where a passage is in the document's source: its own text, the text\naround it and its lines, so that it is found again after a change. As Folio\nkeeps them. Lengths are in UTF-16 code units.",
+      "properties": {
+        "quote": {
+          "maxLength": 2000,
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+          "title": "Quote",
+          "type": "string"
+        },
+        "quoteEnd": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quoteend"
+        },
+        "hash": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-fA-F]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hash"
+        },
+        "length": {
+          "maximum": 9007199254740992,
+          "minimum": 1,
+          "title": "Length",
+          "type": "integer"
+        },
+        "before": {
+          "maxLength": 200,
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+          "title": "Before",
+          "type": "string"
+        },
+        "after": {
+          "maxLength": 200,
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]*$",
+          "title": "After",
+          "type": "string"
+        },
+        "startLine": {
+          "maximum": 9007199254740992,
+          "minimum": 1,
+          "title": "Startline",
+          "type": "integer"
+        },
+        "endLine": {
+          "maximum": 9007199254740992,
+          "minimum": 1,
+          "title": "Endline",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "quote",
+        "length",
+        "before",
+        "after",
+        "startLine",
+        "endLine"
+      ],
+      "title": "PassageAnchor",
       "type": "object"
     },
     "PassedFile": {
@@ -3304,6 +4226,13 @@
           "title": "Left",
           "type": "array"
         },
+        "feedback": {
+          "items": {
+            "$ref": "#/$defs/FeedbackGiven"
+          },
+          "title": "Feedback",
+          "type": "array"
+        },
         "drafts": {
           "default": 0,
           "title": "Drafts",
@@ -3487,6 +4416,16 @@
           "title": "Straightthrough",
           "type": "boolean"
         },
+        "canComment": {
+          "default": false,
+          "title": "Cancomment",
+          "type": "boolean"
+        },
+        "commentsThrough": {
+          "default": false,
+          "title": "Commentsthrough",
+          "type": "boolean"
+        },
         "createdAt": {
           "title": "Createdat",
           "type": "number"
@@ -3522,9 +4461,29 @@
       "title": "Share",
       "type": "object"
     },
+    "ShareCommentsIn": {
+      "additionalProperties": false,
+      "description": "Whether the person this share is with may send feedback on the project's\ndocuments, and whether it reaches a session without your OK: that only for\na share whose answers go straight through.",
+      "properties": {
+        "allowed": {
+          "title": "Allowed",
+          "type": "boolean"
+        },
+        "through": {
+          "default": false,
+          "title": "Through",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "allowed"
+      ],
+      "title": "ShareCommentsIn",
+      "type": "object"
+    },
     "ShareIn": {
       "additionalProperties": false,
-      "description": "Share one of your projects (as its sessions report it: the machine and\nthe project's root) with a person, by name, or a team you're in. Seeing\nis always granted; answering only with `canAnswer`, and those answers\nwait for your OK unless `straightThrough`. With `everything`, all your\nprojects, those that start later too: then name no machine or root.",
+      "description": "Share one of your projects (as its sessions report it: the machine and\nthe project's root) with a person, by name, or a team you're in. Seeing\nis always granted; answering only with `canAnswer`, and those answers\nwait for your OK unless `straightThrough`. With `canComment`, one person\nmay send feedback on the project's documents, which waits for your OK too;\nwith `straightThrough` and `commentsThrough` as well, it doesn't. With `everything`, all your\nprojects, those that start later too: then name no machine or root.",
       "properties": {
         "machine": {
           "anyOf": [
@@ -3596,6 +4555,23 @@
         "straightThrough": {
           "default": false,
           "title": "Straightthrough",
+          "type": "boolean"
+        },
+        "canComment": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cancomment"
+        },
+        "commentsThrough": {
+          "default": false,
+          "title": "Commentsthrough",
           "type": "boolean"
         },
         "stakeholder": {

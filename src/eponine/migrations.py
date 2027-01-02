@@ -398,6 +398,43 @@ def add_watcher(db: sqlite3.Connection) -> None:
 )""")
 
 
+def add_feedback(db: sqlite3.Connection) -> None:
+    """Feedback on documents, what a session says of itself to get it, and
+    whether a share lets its person send any, and lets them go to a session
+    without its owner's OK: none that was there before does either."""
+    db.execute('ALTER TABLE shares ADD COLUMN can_comment INTEGER NOT NULL DEFAULT 0')
+    db.execute('ALTER TABLE shares ADD COLUMN comments_through INTEGER NOT NULL DEFAULT 0')
+    db.execute('ALTER TABLE targets ADD COLUMN repository TEXT')
+    db.execute("ALTER TABLE targets ADD COLUMN documents TEXT NOT NULL DEFAULT '[]'")
+    db.execute("""CREATE TABLE feedback (
+  id TEXT PRIMARY KEY COLLATE NOCASE,
+  person_id INTEGER NOT NULL REFERENCES people(id),
+  owner_id INTEGER NOT NULL REFERENCES people(id),
+  repository TEXT NOT NULL,
+  root TEXT NOT NULL,
+  path TEXT NOT NULL,
+  level TEXT NOT NULL,
+  signed TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  signer TEXT NOT NULL,
+  signer_key TEXT NOT NULL,
+  key_id INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  received_at REAL NOT NULL,
+  passed_by INTEGER REFERENCES people(id),
+  asked_by TEXT,
+  given_to TEXT,
+  offered_at REAL,
+  was_taken INTEGER NOT NULL DEFAULT 0,
+  waits_since REAL,
+  what TEXT,
+  reply TEXT,
+  replied_at REAL,
+  settled_at REAL
+)""")
+    db.execute('CREATE INDEX feedback_by_project ON feedback (owner_id, repository, state)')
+
+
 #: Each change, in order: a database's number is how many it has had.
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     as_first_numbered,
@@ -408,6 +445,7 @@ MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     add_decided,
     add_share_of_everything,
     add_watcher,
+    add_feedback,
 )
 
 
